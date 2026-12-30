@@ -35,3 +35,11 @@
 ## 引擎
 - CesiumJS 1.124（Apache 2.0），CDN 載入，無 Cesium ion token。
 - 地形：EllipsoidTerrainProvider（平地）。正式版地形方案見 README。
+
+## 全球地圖 / 機場資料（v5）
+- 地圖：Leaflet 1.9.4（BSD-2-Clause）+ OpenStreetMap 圖磚（© OpenStreetMap contributors，ODbL，attribution 顯示於地圖）。
+- 機場清單與跑道補資料：OurAirports 公開資料（public domain，https://ourairports.com/data/），
+  下載 airports.csv/runways.csv 後以 tools/build_airports.py 篩 large/medium 機場整理為 data/airports.json。
+- 機場幾何（跑道/滑行道/停機坪/航廈/空橋）：© OpenStreetMap contributors（ODbL），
+  飛行接近時以 Overpass 即時抓 aeroway 標籤生成，IndexedDB 快取 7 天。
+- 地名搜尋：Nominatim（© OpenStreetMap contributors），依使用政策限流（搜尋間隔 ≥1.1 秒、debounce）、結果附 attribution。

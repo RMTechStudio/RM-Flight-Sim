@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>RM 飛行模擬 — 技術驗證版</title>
 <link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Widgets/widgets.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;overflow:hidden;background:#0b1220;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:#fff}
@@ -72,13 +73,35 @@
   #credit{position:absolute;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 5px);font-size:9px;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 1px 2px #000;text-align:center}
   #loading{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 76px);transform:translateX(-50%);background:rgba(10,16,28,.7);border-radius:999px;padding:6px 14px;font-size:12px;z-index:10;display:none}
   @media (max-width:560px){ .chip{min-width:56px;padding:5px 7px} .chip b{font-size:14px} #title span{display:none} }
+
+  /* v5 全球地圖傳送 */
+  #mapOverlay{position:absolute;inset:0;z-index:25;display:none;background:#0b1220}
+  #mapOverlay.open{display:block}
+  #worldMap{position:absolute;inset:0}
+  #mapTop{position:absolute;top:calc(env(safe-area-inset-top) + 10px);left:10px;right:10px;z-index:1000;display:flex;flex-direction:column;gap:8px}
+  #mapBar{display:flex;gap:6px}
+  #mapSearch{flex:1;min-width:0;padding:11px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(10,16,28,.88);color:#fff;font-size:15px;outline:none}
+  #mapClose{padding:11px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(10,16,28,.88);color:#fff;font-size:14px;cursor:pointer}
+  #presetRow{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #presetRow::-webkit-scrollbar{display:none}
+  .preset{flex:0 0 auto;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(10,16,28,.82);color:#fff;font-size:12.5px;cursor:pointer;white-space:nowrap}
+  #searchResults{display:none;flex-direction:column;background:rgba(10,16,28,.94);border:1px solid rgba(255,255,255,.2);border-radius:14px;overflow:hidden;max-height:46vh;overflow-y:auto}
+  .srItem{padding:11px 14px;border-bottom:1px solid rgba(255,255,255,.08);cursor:pointer;font-size:14px;text-align:left;background:none;border-left:0;border-right:0;border-top:0;color:#fff;width:100%}
+  .srItem small{display:block;opacity:.65;font-size:11.5px;margin-top:1px}
+  #mapSheet{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:1000;background:rgba(10,16,28,.92);border:1px solid rgba(255,255,255,.2);border-radius:16px;padding:14px;display:none}
+  #mapSheet b{font-size:16px}
+  #mapSheet p{margin:4px 0 10px;font-size:12.5px;opacity:.8}
+  #mapGo{width:100%;padding:12px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:15px;font-weight:700;cursor:pointer}
+  #mapHint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:999;background:rgba(10,16,28,.78);border-radius:999px;padding:6px 14px;font-size:12px;white-space:nowrap;pointer-events:none}
+  .leaflet-container{background:#0b1220;font-family:inherit}
 </style>
 </head>
 <body>
 <div id="cesiumContainer"></div>
 <div id="topbar">
-  <div id="title"><b>RM 飛行模擬</b><span>技術驗證版 v4.1 · 即時生成建築 · 松山機場 RCSS 跑道 10</span></div>
+  <div id="title"><b>RM 飛行模擬</b><span>技術驗證版 v5 · 全球地圖傳送 · 跑道即時生成</span></div>
   <div id="buttons">
+    <button class="btn" id="btnMap">全球地圖</button>
     <button class="btn" id="btnView">視角：追尾</button>
     <button class="btn" id="btnNight">夜晚</button>
     <button class="btn" id="btnImagery">影像：高解析</button>
@@ -99,22 +122,37 @@
   <div class="chip"><small>FPS</small><b id="hFps">--</b></div>
 </div>
 <div id="credit"></div>
+
+<div id="mapOverlay">
+  <div id="worldMap"></div>
+  <div id="mapTop">
+    <div id="mapBar">
+      <input id="mapSearch" type="search" placeholder="搜尋機場代碼、地名（例如 RCTP、淡水、東京）" autocomplete="off">
+      <button id="mapClose">關閉</button>
+    </div>
+    <div id="presetRow"></div>
+    <div id="searchResults"></div>
+  </div>
+  <div id="mapHint">點機場傳送起飛 · 點任意地點傳送到上空</div>
+  <div id="mapSheet"><b id="sheetTitle"></b><p id="sheetBody"></p><button id="mapGo">傳送</button></div>
+</div>
 <div id="intro"><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div><div class="cloud c4"></div><div id="introCard">
   <svg class="planeMark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 6v34"/><path d="M32 14 L10 30v6l22-7 22 7v-6z"/><path d="M32 40 L20 50v5l12-4 12 4v-5z"/><circle cx="32" cy="8" r="2.6" fill="currentColor" stroke="none"/></svg>
   <h1>RM 飛行模擬</h1>
-  <p class="sub">松山機場起飛 · 房子即時生成</p>
+  <p class="sub">松山機場起飛 · 全球傳送 · 房子跑道即時生成</p>
   <p id="loadStage">載入引擎</p>
   <div id="loadTrack"><div id="loadFill"></div><svg id="loadTip" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="M32 4 L38 26 L58 40v6L38 38v10l7 6v5l-13-4-13 4v-5l7-6V38L6 46v-6l20-14z"/></svg></div>
   <div id="loadRow"><span id="loadStageSmall">準備中</span><span id="loadPct">0%</span></div>
   <p id="loadDetail" style="text-align:center">正在準備跑道與周圍建築，載好才進場</p>
   <div id="loadNote"></div>
   <p>右邊油門推到底加速，速度夠了把左邊搖桿往下拉抬頭起飛。起飛後往右轉（南邊）就是信義區和台北 101。電腦：W/S 油門、方向鍵控制。</p>
-  <p style="opacity:.7;font-size:12px">技術驗證版 v4.1：房子即時生成——飛到哪，OSM 建築就串流生成到哪，地形暫為平地。不是導航工具。</p>
+  <p style="opacity:.7;font-size:12px">技術驗證版 v5：全球地圖傳送、房子與機場跑道即時生成——飛到哪，OSM 建築就串流生成到哪，地形暫為平地。不是導航工具。</p>
   <button id="startBtn" disabled style="opacity:.55">載入中…</button>
-  <button id="earlyBtn">房子還在生成，先進場</button>
+  <button id="earlyBtn">還在生成，先進場</button>
 </div></div>
 
 <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 (function(){
 'use strict';
@@ -160,7 +198,8 @@ scene.globe.enableLighting=true;
 // 權重：引擎 10%（Cesium script 載完才跑到這）+ 衛星影像 25%（圖磚佇列實算）
 //       + 房子 65%（跑道周圍內圈 3x3=9 格 ready 比例）
 var loadState={imagery:0,tileQueueMax:0,tilesDone:false,shown:0,entered:false,
-  ready:false,timedOut:false,failedInner:0,innerReady:0,innerTotal:9,buildings:0};
+  ready:false,timedOut:false,failedInner:0,innerReady:0,innerTotal:9,buildings:0,
+  airportNeeded:true,airportFrac:0,airportLabel:'松山機場跑道',startedAt:performance.now()};
 scene.globe.tileLoadProgressEvent.addEventListener(function(queue){
   if(queue>loadState.tileQueueMax)loadState.tileQueueMax=queue;
   if(queue===0&&loadState.tileQueueMax>0){loadState.imagery=1;loadState.tilesDone=true;}
@@ -464,7 +503,7 @@ function addPrimitive(builder,modelMatrix,translucent,material,appearance){
 }
 
 // ---- 跑道（真實端點 + 標線貼圖）----
-function runwayTexture(){
+function runwayTexture(leLabel,heLabel){
   var cv=document.createElement('canvas'); cv.width=256; cv.height=2048;
   var g=cv.getContext('2d');
   g.fillStyle='#33373c'; g.fillRect(0,0,256,2048);
@@ -488,8 +527,8 @@ function runwayTexture(){
   }
   threshold(14,false); threshold(2048-14,true);
   g.fillStyle='#f2f2f0'; g.font='bold 54px Arial'; g.textAlign='center';
-  g.save(); g.translate(128,140); g.fillText('10',0,0); g.restore();
-  g.save(); g.translate(128,2048-92); g.rotate(Math.PI); g.fillText('28',0,0); g.restore();
+  g.save(); g.translate(128,140); g.fillText(leLabel||'10',0,0); g.restore();
+  g.save(); g.translate(128,2048-92); g.rotate(Math.PI); g.fillText(heLabel||'28',0,0); g.restore();
   return cv;
 }
 (function buildRunway(){
@@ -696,20 +735,20 @@ function idb(){
   if(idbPromise) return idbPromise;
   idbPromise=new Promise(function(res){
     try{
-      var req=indexedDB.open('rmfs-buildings',1);
-      req.onupgradeneeded=function(){req.result.createObjectStore('cells');};
+      var req=indexedDB.open('rmfs-buildings',2);
+      req.onupgradeneeded=function(){var db=req.result;if(!db.objectStoreNames.contains('cells'))db.createObjectStore('cells');if(!db.objectStoreNames.contains('airports'))db.createObjectStore('airports');};
       req.onsuccess=function(){res(req.result);};
       req.onerror=function(){res(null);};
     }catch(e){res(null);}
   });
   return idbPromise;
 }
-function idbGet(key){
+function idbGet(key,store){
   return idb().then(function(db){
     if(!db) return null;
     return new Promise(function(res){
       try{
-        var rq=db.transaction('cells').objectStore('cells').get(key);
+        var rq=db.transaction(store||'cells').objectStore(store||'cells').get(key);
         rq.onsuccess=function(){
           var v=rq.result;
           if(v&&Date.now()-v.t<7*864e5) res(v.items); else res(null);
@@ -719,10 +758,10 @@ function idbGet(key){
     });
   });
 }
-function idbPut(key,items){
+function idbPut(key,items,store){
   idb().then(function(db){
     if(!db) return;
-    try{db.transaction('cells','readwrite').objectStore('cells')
+    try{db.transaction(store||'cells','readwrite').objectStore(store||'cells')
       .put({t:Date.now(),items:items},key);}catch(e){}
   });
 }
@@ -732,8 +771,8 @@ function overpassQuery(bbox){
     'relation["building"]('+bbox+'););out geom;';
 }
 var overpassRotate=0;
-function fetchOverpass(bbox){
-  var q=overpassQuery(bbox);
+function fetchOverpass(bbox,customQuery){
+  var q=customQuery||overpassQuery(bbox);
   // 每格輪替起始伺服器，分散負載（不要全部先打同一台）
   var rot=overpassRotate++%OVERPASS_EPS.length;
   var eps=OVERPASS_EPS.slice(rot).concat(OVERPASS_EPS.slice(0,rot));
@@ -837,6 +876,9 @@ function parseCellData(data,cell){
     cx/=pts.length; cy/=pts.length;
     // 建築歸屬重心所在格，避免跨格重複生成
     if(Math.abs(cx)>CELL_M/2||Math.abs(cy)>CELL_M/2)return;
+    // 機場隔離帶：跑道上不生成房子
+    if(typeof buildingOnRunway==='function'&&
+       buildingOnRunway(cell.clat+cy/KY,cell.clon+cx/(111320*Math.cos(cell.clat*DEG))))return;
     var a2=0;
     for(var i=0;i<pts.length;i++){var p=pts[i],q=pts[(i+1)%pts.length];
       a2+=p[0]*q[1]-q[0]*p[1];}
@@ -897,7 +939,25 @@ function makeCell(ix,iy){
       initialReadyMs:streamStats.initialReadyMs,
       queue:fetchQueue.length,fetchActive:fetchActive};
   },
-  teleportLatLon:teleportLatLon,verts:0,retries:0,retryAt:0,priority:99};
+  teleportLatLon:teleportLatLon,
+  openMap:openMap,closeMap:closeMap,
+  teleportAirport:function(code){var a=airportByCode[code];
+    if(!a)return false;teleportToAirport(a);return true;},
+  teleportPlace:teleportToPlace,
+  searchPlaces:searchPlaces,
+  airportsLoaded:function(){return airportsLoaded;},
+  airportStats:function(){
+    var list=[];airportPrims.forEach(function(rec,id){
+      list.push({id:id,state:rec.state,source:rec.source,error:rec.error,
+        readyMs:rec.readyMs||null,stats:rec.stats});});
+    return {loaded:airportsLoaded,count:AIRPORTS.length,list:list,
+      builds:airportStats.builds,fetchMs:airportStats.fetchMs.slice(),
+      buildMs:airportStats.buildMs.slice(),fallbacks:airportStats.fallbacks,
+      failures:airportStats.failures};},
+  mapState:function(){return {open:document.getElementById('mapOverlay')
+    .classList.contains('open'),paused:mapPaused,
+    markers:airportLayer?airportLayer.getLayers().length:0,
+    spawn:spawnInfo?spawnInfo.type:null};},verts:0,retries:0,retryAt:0,priority:99};
 }
 function desiredCells(){
   var ll=enuToLatLon(state.pos), c=cellOf(ll.lat,ll.lon);
@@ -914,15 +974,19 @@ function desiredCells(){
 }
 function updateLoadingUI(){
   if(loadState.entered)return;
-  var waited=performance.now()-streamStartedAt;
+  var waited=performance.now()-(loadState.startedAt||streamStartedAt);
   var innerFrac=loadState.innerTotal?loadState.innerReady/loadState.innerTotal:0;
-  var pct=Math.round(10+25*loadState.imagery+65*innerFrac);
+  var aptFrac=loadState.airportNeeded?loadState.airportFrac:1;
+  var pct=loadState.airportNeeded
+    ?Math.round(8+17*loadState.imagery+50*innerFrac+25*aptFrac)
+    :Math.round(10+25*loadState.imagery+65*innerFrac);
   if(pct<loadState.shown)pct=loadState.shown; // 進度不倒退
   loadState.shown=pct;
   var stage,small;
   document.getElementById('intro').classList.toggle('loadReady',!!loadState.ready);
   if(loadState.ready){stage='載入完成';small='跑道與周圍建築就緒';}
   else if(!loadState.tilesDone&&loadState.imagery<1){stage='載入衛星影像';small='衛星影像 '+Math.round(loadState.imagery*100)+'%';}
+  else if(loadState.airportNeeded&&loadState.airportFrac<1){stage='機場跑道即時生成中';small=loadState.airportLabel;}
   else{stage='房子即時生成中';small='房子 '+loadState.innerReady+'/'+loadState.innerTotal+' 格';}
   document.getElementById('loadStage').textContent=stage;
   document.getElementById('loadStageSmall').textContent=small;
@@ -932,7 +996,8 @@ function updateLoadingUI(){
   document.getElementById('loadDetail').textContent=
     '衛星影像 '+Math.round(loadState.imagery*100)+'% · 房子 '+
     loadState.innerReady+'/'+loadState.innerTotal+' 格 · '+
-    loadState.buildings.toLocaleString()+' 棟';
+    loadState.buildings.toLocaleString()+' 棟'+
+    (loadState.airportNeeded?' · '+(loadState.airportFrac>=1?'跑道就緒':'跑道生成中'):'');
   var note=document.getElementById('loadNote'),early=document.getElementById('earlyBtn');
   if(loadState.failedInner>0&&!loadState.ready){
     note.style.display='block';
@@ -940,7 +1005,7 @@ function updateLoadingUI(){
     early.style.display='block';
   }else if(loadState.timedOut&&!loadState.ready){
     note.style.display='block';
-    note.textContent='等超過 60 秒了，房子還在生成中。你可以繼續等，或先進場，房子會在背景繼續生。';
+    note.textContent='等超過 60 秒了，房子/跑道還在生成中。你可以繼續等，或先進場，生成會在背景繼續。';
     early.style.display='block';
   }else if(waited>15000&&!loadState.ready){
     note.style.display='none'; early.style.display='block';
@@ -978,7 +1043,7 @@ function hideLoading(){
   intro.classList.add('fading');
   setTimeout(function(){intro.style.display='none';},700);
 }
-function enterFlight(){hideLoading();}
+function enterFlight(){hideLoading();mapPaused=false;}
 function updateStreamStatus(){
   var el=document.getElementById('streamStatus');
   var want=desiredCells().list, ready=0, failed=0, total=0;
@@ -1012,10 +1077,11 @@ function updateStreamStatus(){
   loadState.innerTotal=innerList.length||9;
   loadState.failedInner=innerFailedN;
   loadState.buildings=streamStats.buildingsNow;
-  var waitedMs=performance.now()-streamStartedAt;
+  var waitedMs=performance.now()-(loadState.startedAt||streamStartedAt);
   if(waitedMs>60000)loadState.timedOut=true;
   if(scene.globe.tilesLoaded){loadState.imagery=1;loadState.tilesDone=true;}
-  loadState.ready=(innerReadyN>=loadState.innerTotal&&loadState.tilesDone);
+  loadState.ready=(innerReadyN>=loadState.innerTotal&&loadState.tilesDone&&
+    (!loadState.airportNeeded||loadState.airportFrac>=1));
   updateLoadingUI();
   if(!streamStats.initialReady){
     var innerReady=innerReadyN>=loadState.innerTotal;
@@ -1287,6 +1353,11 @@ function setNightLights(on){
     if(cell.lights)for(var j=0;j<cell.lights.length;j++)cell.lights.get(j).show=on;
   });
   t101Glow.show=on; beacon.show=on;
+  if(typeof airportPrims!=='undefined')airportPrims.forEach(function(rec){
+    if(rec.lights)for(var j=0;j<rec.lights.length;j++)rec.lights.get(j).show=on;
+    (rec.mats||[]).forEach(function(m){m.uniforms.u_dark=on?
+      new Cesium.Cartesian3(0.32,0.34,0.42):new Cesium.Cartesian3(1,1,1);});
+  });
 }
 
 // ---- 程序建模小飛機（低翼單引擎，長 8.6m 翼展 11m，放大 1.35 倍易辨識）----
@@ -1414,6 +1485,19 @@ var propPrim=addPrimitive(propBuilder,Cesium.Matrix4.IDENTITY,true);
 // ---- 飛行狀態與物理（街機）----
 var state={};
 function resetToRunway(){
+  if(typeof spawnInfo!=='undefined'&&spawnInfo&&spawnInfo.type==='airport'&&
+     typeof teleportToAirport==='function'&&loadState.entered){
+    // 重置回目前機場跑道（不重跑載入畫面，生成物都還在）
+    var a=spawnInfo.airport,rwy=spawnInfo.rwy;
+    setOrigin(a.lat,a.lon,false);
+    var thr=toENU(rwy.leLat,rwy.leLon,0),hdg=rwy.hdg*DEG;
+    state={pos:new Cesium.Cartesian3(thr.x+Math.sin(hdg)*180,
+        thr.y+Math.cos(hdg)*180,GROUND+1.55*PLANE_SCALE),
+      heading:rwy.hdg,pitch:0,roll:0,speed:0,throttle:0,stickX:0,stickY:0,
+      onGround:true,crashed:false,vspeed:0};
+    camPos=null;updateThrottleUI();hideMsg();streamTick(true);
+    return;
+  }
   if(Math.hypot(t101Pos.x,t101Pos.y)>60000&&typeof setOrigin==='function')
     setOrigin(25.0520,121.5550,false);
   var start=new Cesium.Cartesian3(
@@ -1642,17 +1726,6 @@ function setNight(on){
   viewer.clock.currentTime=Cesium.JulianDate.fromIso8601(on?'2026-12-30T12:30:00Z':'2026-12-30T04:00:00Z');
   viewer.clock.shouldAnimate=false;
   scene.globe.enableLighting=true;
-// ---- 首次載入畫面（v4.1）：全螢幕擋住 + 真實進度 ----
-// 權重：引擎 10%（Cesium script 載完才跑到這）+ 衛星影像 25%（圖磚佇列實算）
-//       + 房子 65%（跑道周圍內圈 3x3=9 格 ready 比例）
-var loadState={imagery:0,tileQueueMax:0,tilesDone:false,shown:0,entered:false,
-  ready:false,timedOut:false,failedInner:0,innerReady:0,innerTotal:9,buildings:0};
-scene.globe.tileLoadProgressEvent.addEventListener(function(queue){
-  if(queue>loadState.tileQueueMax)loadState.tileQueueMax=queue;
-  if(queue===0&&loadState.tileQueueMax>0){loadState.imagery=1;loadState.tilesDone=true;}
-  else if(loadState.tileQueueMax>0)
-    loadState.imagery=Math.max(loadState.imagery,1-queue/loadState.tileQueueMax);
-});
   litMaterial.uniforms.u_ambient=on?0.26:0.60;
   litMaterial.uniforms.u_tint=on?new Cesium.Cartesian3(0.55,0.62,0.85):new Cesium.Cartesian3(1,1,1);
   litMaterial101.uniforms.u_ambient=on?0.85:0.60;
@@ -1761,9 +1834,11 @@ function loop(now){
   }
   streamTick(false);
   if(!loadState.entered)updateLoadingUI();
-  // 物理子步進
-  var steps=Math.max(1,Math.min(32,Math.round(dt/0.016)));
-  for(var i=0;i<steps;i++) stepPhysics(dt/steps);
+  // 物理子步進（地圖開啟/傳送載入時暫停，不會邊載邊墜機）
+  if(!mapPaused){
+    var steps=Math.max(1,Math.min(32,Math.round(dt/0.016)));
+    for(var i=0;i<steps;i++) stepPhysics(dt/steps);
+  }
   updateThrottleUI();
   updatePlaneAndCamera(dt);
   window.__RMFS__.buildings=streamStats.buildingsNow;
@@ -1783,6 +1858,583 @@ resetToRunway();
 setNight(false);
 updateCredit();
 requestAnimationFrame(loop);
+
+// ---- v5 全球地圖傳送 + 地點搜尋 + 機場跑道即時生成 ----
+// 地圖選 Leaflet+OSM：2D 地圖選點傳送最直覺，Cesium 切 2D 會跟飛行場景打架；
+// Leaflet 輕量、手機觸控成熟，圖磚附 OSM attribution。
+var AIRPORTS=[], airportByCode={}, airportsLoaded=false;
+var spawnInfo=null;           // {type:'airport',airport,rwy} | {type:'place',lat,lon,name}
+var mapPaused=false;
+var PRESETS=[
+  {label:'松山 RCSS',code:'RCSS'},{label:'桃園 RCTP',code:'RCTP'},
+  {label:'台中 RCMQ',code:'RCMQ'},{label:'高雄 RCKH',code:'RCKH'},
+  {label:'東京羽田 RJTT',code:'RJTT'},{label:'首爾仁川 RKSI',code:'RKSI'},
+  {label:'香港 VHHH',code:'VHHH'},{label:'新加坡 WSSS',code:'WSSS'},
+  {label:'洛杉磯 KLAX',code:'KLAX'},{label:'倫敦 EGLL',code:'EGLL'}];
+var AIRPORT_ALIAS={'松山':'RCSS','桃園':'RCTP','台中':'RCMQ','臺中':'RCMQ',
+  '高雄':'RCKH','羽田':'RJTT','東京':'RJTT','仁川':'RKSI','首爾':'RKSI',
+  '香港':'VHHH','新加坡':'WSSS','洛杉磯':'KLAX','倫敦':'EGLL','台北':'RCSS','臺北':'RCSS'};
+fetch('data/airports.json').then(function(r){return r.json();}).then(function(d){
+  AIRPORTS=d.airports||[]; airportsLoaded=true;
+  AIRPORTS.forEach(function(a){airportByCode[a.icao]=a;airportByCode[a.id]=a;
+    if(a.iata)airportByCode[a.iata]=a;});
+  var rcss=airportByCode['RCSS'];
+  if(rcss)queueAirportBuild(rcss,true);
+  refreshMapMarkers();
+}).catch(function(e){console.error('airports.json load fail',e);
+  loadState.airportNeeded=false;loadState.airportFrac=1;updateLoadingUI();});
+
+function distM(lat1,lon1,lat2,lon2){
+  var kx=111320*Math.cos(lat1*DEG);
+  return Math.hypot((lon2-lon1)*kx,(lat2-lat1)*KY);
+}
+function nearestAirport(lat,lon,maxM){
+  var best=null,bd=maxM||1e12;
+  for(var i=0;i<AIRPORTS.length;i++){
+    var a=AIRPORTS[i];
+    if(Math.abs(a.lat-lat)>0.35||Math.abs(a.lon-lon)>0.35)continue;
+    var d=distM(lat,lon,a.lat,a.lon);
+    if(d<bd){bd=d;best=a;}
+  }
+  return best?{airport:best,dist:bd}:null;
+}
+// 建築隔離帶：跑道中心線兩側 width/2+35m 內不生成房子（AC 地圖教訓）
+function buildingOnRunway(lat,lon){
+  if(!airportsLoaded)return false;
+  for(var i=0;i<AIRPORTS.length;i++){
+    var a=AIRPORTS[i];
+    if(Math.abs(a.lat-lat)>0.08||Math.abs(a.lon-lon)>0.08)continue;
+    var kx=111320*Math.cos(lat*DEG);
+    for(var j=0;j<a.rwy.length;j++){
+      var r=a.rwy[j];
+      var ax=(r.leLon-lon)*kx,ay=(r.leLat-lat)*KY;
+      var bx=(r.heLon-lon)*kx,by=(r.heLat-lat)*KY;
+      var dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy||1;
+      var t=Math.max(0,Math.min(1,(-ax*dx-ay*dy)/L2));
+      var px=ax+dx*t,py=ay+dy*t;
+      if(Math.hypot(px,py)<(r.wid||45)/2+35)return true;
+    }
+  }
+  return false;
+}
+
+// ---- 機場即時生成（OSM aeroway，跟房子同一套串流邏輯）----
+var airportPrims=new Map(); // ident -> {state,prims,lights,mats,stats,source,error}
+var airportStats={builds:0,fetchMs:[],buildMs:[],fallbacks:0,failures:0};
+function aerowayQuery(a){
+  var rM=Math.max(3800,(a.rwy[0]?a.rwy[0].len:3000)*0.78);
+  var dLat=rM/KY,dLon=rM/(111320*Math.cos(a.lat*DEG));
+  var bbox=[a.lat-dLat,a.lon-dLon,a.lat+dLat,a.lon+dLon]
+    .map(function(v){return v.toFixed(6);}).join(',');
+  return '[out:json][timeout:30];('+
+    'way["aeroway"~"^(runway|taxiway|apron|terminal|jet_bridge)$"]('+bbox+');'+
+    'relation["aeroway"~"^(terminal|apron)$"]('+bbox+');'+
+    'way["building"="terminal"]('+bbox+'););out geom;';
+}
+function parseAeroway(data,a){
+  var kx=111320*Math.cos(a.lat*DEG);
+  var out={runways:[],taxiways:[],aprons:[],terminals:[],jets:[]};
+  function conv(geom){return geom.map(function(p){
+    return [Math.round((p.lon-a.lon)*kx),Math.round((p.lat-a.lat)*KY)];});}
+  function add(geom,tags){
+    if(!geom||geom.length<2)return;
+    var aw=tags.aeroway||(tags.building==='terminal'?'terminal':'');
+    var pts=conv(geom);
+    var closed=pts.length>3&&Math.hypot(pts[0][0]-pts[pts.length-1][0],
+      pts[0][1]-pts[pts.length-1][1])<3;
+    if(closed)pts.pop();
+    if(aw==='runway')out.runways.push({pts:pts,ref:tags.ref||'',width:parseFloat(tags.width)||0,closed:closed});
+    else if(aw==='taxiway')out.taxiways.push({pts:pts,width:parseFloat(tags.width)||18,closed:closed});
+    else if(aw==='apron'&&pts.length>=3)out.aprons.push({pts:pts});
+    else if(aw==='terminal'&&pts.length>=3)
+      out.terminals.push({pts:pts,height:parseHeight(tags)||18});
+    else if(aw==='jet_bridge')out.jets.push({pts:pts,closed:closed});
+  }
+  (data.elements||[]).forEach(function(el){
+    if(el.type==='way')add(el.geometry,el.tags||{});
+    else if(el.type==='relation'&&el.members)el.members.forEach(function(m){
+      if(m.geometry&&(!m.role||m.role==='outer'))
+        add(m.geometry,Object.assign({},el.tags||{},m.tags||{}));});
+  });
+  return out;
+}
+function ribbon(b,pts,width,z,color){
+  for(var i=0;i<pts.length-1;i++){
+    var p=pts[i],q=pts[i+1];
+    var dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy);
+    if(L<1)continue;
+    var nx=-dy/L*width/2,ny=dx/L*width/2;
+    b.quad([p[0]+nx,p[1]+ny,z],[p[0]-nx,p[1]-ny,z],
+           [q[0]-nx,q[1]-ny,z],[q[0]+nx,q[1]+ny,z],color);
+  }
+}
+function fillPoly(b,pts,z,color){
+  var idx=pts.map(function(_,i){return i;});
+  var signed=0;
+  for(var i=0;i<pts.length;i++){var p=pts[i],q=pts[(i+1)%pts.length];
+    signed+=p[0]*q[1]-q[0]*p[1];}
+  if(signed<0)idx.reverse();
+  function cross(A,B,C){return (B[0]-A[0])*(C[1]-A[1])-(B[1]-A[1])*(C[0]-A[0]);}
+  var guard=0;
+  while(idx.length>3&&guard++<3000){
+    var clipped=false;
+    for(var e=0;e<idx.length;e++){
+      var ia=idx[(e+idx.length-1)%idx.length],ib=idx[e],ic=idx[(e+1)%idx.length];
+      var A=pts[ia],B=pts[ib],C=pts[ic];
+      if(cross(A,B,C)<=0)continue;
+      var ear=true;
+      for(var j=0;j<idx.length;j++){
+        var ij=idx[j]; if(ij===ia||ij===ib||ij===ic)continue;
+        var P=pts[ij];
+        if(cross(A,B,P)>=0&&cross(B,C,P)>=0&&cross(C,A,P)>=0){ear=false;break;}
+      }
+      if(!ear)continue;
+      b.tri([A[0],A[1],z],[B[0],B[1],z],[C[0],C[1],z],color);
+      idx.splice(e,1);clipped=true;break;
+    }
+    if(!clipped)break;
+  }
+  if(idx.length===3)b.tri([pts[idx[0]][0],pts[idx[0]][1],z],
+    [pts[idx[1]][0],pts[idx[1]][1],z],[pts[idx[2]][0],pts[idx[2]][1],z],color);
+}
+function extrudePoly(b,pts,z0,z1,color){
+  var signed=0;
+  for(var i=0;i<pts.length;i++){var p=pts[i],q=pts[(i+1)%pts.length];
+    signed+=p[0]*q[1]-q[0]*p[1];}
+  var pp=signed<0?pts.slice().reverse():pts;
+  for(var e=0;e<pp.length;e++){
+    var p2=pp[e],q2=pp[(e+1)%pp.length];
+    if(Math.hypot(q2[0]-p2[0],q2[1]-p2[1])<1)continue;
+    b.quad([p2[0],p2[1],z0],[q2[0],q2[1],z0],[q2[0],q2[1],z1],[p2[0],p2[1],z1],color);
+  }
+  fillPoly(b,pp,z1,[color[0]*0.82,color[1]*0.82,color[2]*0.82]);
+}
+function runwayEndpoints(pts){
+  // PCA 主軸：跑道多邊形不能取最遠兩點（會變對角線、中心偏移）
+  var cx=0,cy=0;pts.forEach(function(p){cx+=p[0];cy+=p[1];});
+  cx/=pts.length;cy/=pts.length;
+  var sxx=0,syy=0,sxy=0;
+  pts.forEach(function(p){var dx=p[0]-cx,dy=p[1]-cy;
+    sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy;});
+  var theta=0.5*Math.atan2(2*sxy,sxx-syy);
+  var ux=Math.cos(theta),uy=Math.sin(theta);
+  var mn=1e18,mx=-1e18,pn=1e18,px=-1e18;
+  pts.forEach(function(p){
+    var t=(p[0]-cx)*ux+(p[1]-cy)*uy;
+    var q=-(p[0]-cx)*uy+(p[1]-cy)*ux;
+    if(t<mn)mn=t;if(t>mx)mx=t;if(q<pn)pn=q;if(q>px)px=q;});
+  // 中心用投影範圍中點，不用頂點重心（頂點密度會把中心拉偏）
+  var midT=(mn+mx)/2,midQ=(pn+px)/2;
+  var ccx=cx+ux*midT-uy*midQ,ccy=cy+uy*midT+ux*midQ;
+  var hl=(mx-mn)/2;
+  return {a:[ccx-ux*hl,ccy-uy*hl],b:[ccx+ux*hl,ccy+uy*hl],len:mx-mn};
+}
+function buildAirportGeometry(a,data,source){
+  var t0=performance.now();
+  var frame=Cesium.Transforms.eastNorthUpToFixedFrame(
+    Cesium.Cartesian3.fromDegrees(a.lon,a.lat,0));
+  var prims=[],mats=[];
+  var lights=new Cesium.PointPrimitiveCollection();
+  var stats={runways:0,taxiways:data.taxiways.length,aprons:data.aprons.length,
+    terminals:data.terminals.length,jets:data.jets.length,source:source};
+  var ground=new GeoBuilder(); ground.defaultSt=[0.5,4000];
+  // 停機坪 + 滑行道面
+  data.aprons.forEach(function(ap){fillPoly(ground,ap.pts,GROUND+0.35,[148,152,156]);});
+  data.taxiways.forEach(function(tw){
+    if(tw.closed&&tw.pts.length>=3)fillPoly(ground,tw.pts,GROUND+0.4,[104,108,112]);
+    else ribbon(ground,tw.pts,Math.min(30,Math.max(12,tw.width)),GROUND+0.4,[104,108,112]);
+  });
+  // 滑行道黃中心線
+  data.taxiways.forEach(function(tw){
+    if(!tw.closed)ribbon(ground,tw.pts,0.7,GROUND+0.55,[232,196,64]);
+  });
+  // 航廈量體 + 空橋
+  var termB=new GeoBuilder(); termB.defaultSt=[0.31,1018];
+  data.terminals.forEach(function(t){
+    extrudePoly(termB,t.pts,GROUND,GROUND+Math.max(8,Math.min(45,t.height)),
+      [176,182,188]);
+  });
+  data.jets.forEach(function(j){
+    var pts=j.pts;
+    if(j.closed&&pts.length>=3){extrudePoly(termB,pts,GROUND+3,GROUND+7.5,[206,210,214]);return;}
+    for(var i=0;i<pts.length-1;i++){
+      var p=pts[i],q=pts[i+1];
+      var mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2;
+      var L=Math.hypot(q[0]-p[0],q[1]-p[1]); if(L<3)continue;
+      var rot=Math.atan2(q[1]-p[1],q[0]-p[0]);
+      termB.box(mx,my,GROUND+5.2,L,4.2,3.4,[206,210,214],rot);
+      termB.box(mx,my,GROUND+1.8,1.1,1.1,3.6,[120,124,128],0); // 支柱
+    }
+  });
+  // 跑道：OSM 有就用 OSM 端點/編號，缺就 OurAirports 補
+  var rwyList=data.runways.slice();
+  if(!rwyList.length&&a.rwy.length){
+    var kx=111320*Math.cos(a.lat*DEG);
+    a.rwy.forEach(function(r){
+      rwyList.push({pts:[[(r.leLon-a.lon)*kx,(r.leLat-a.lat)*KY],
+                         [(r.heLon-a.lon)*kx,(r.heLat-a.lat)*KY]],
+        ref:r.le+'/'+r.he,width:r.wid,closed:false,fallback:true});
+    });
+    stats.source=source+'+ourairports-runway';
+  }
+  rwyList.forEach(function(rw,ri){
+    var ep=runwayEndpoints(rw.pts);
+    if(ep.len<180)return; // OSM 跑道常分段，短段也要建
+    var refParts=String(rw.ref||'').split('/');
+    var le=refParts[0]||(a.rwy[ri]?a.rwy[ri].le:'');
+    var he=refParts[1]||(a.rwy[ri]?a.rwy[ri].he:'');
+    var width=rw.width||(a.rwy[ri]?a.rwy[ri].wid:45);
+    var dirx=(ep.b[0]-ep.a[0])/ep.len,diry=(ep.b[1]-ep.a[1])/ep.len;
+    var matchRwy=null;
+    a.rwy.forEach(function(r){if(r.le===le&&r.he===he)matchRwy=r;});
+    if(matchRwy){
+      var hx=Math.sin(matchRwy.hdg*DEG),hy=Math.cos(matchRwy.hdg*DEG);
+      if(dirx*hx+diry*hy<0){var tmp=ep.a;ep.a=ep.b;ep.b=tmp;dirx=-dirx;diry=-diry;}
+    }
+    var sx=diry,sy=-dirx,hw=width/2;
+    function corner(p,along,side){
+      return [p[0]+dirx*along+sx*side,p[1]+diry*along+sy*side,GROUND+0.6];}
+    var b=new GeoBuilder();
+    b.quad(corner(ep.a,-12,hw),corner(ep.a,-12,-hw),
+           corner(ep.b,12,-hw),corner(ep.b,12,hw),
+      [255,255,255],[[1,1],[0,1],[0,0],[1,0]]);
+    var mat=new Cesium.Material({fabric:{
+      uniforms:{u_tex:runwayTexture(le,he),u_dark:new Cesium.Cartesian3(1,1,1)},
+      source:'czm_material czm_getMaterial(czm_materialInput materialInput){'+
+        'czm_material material=czm_getDefaultMaterial(materialInput);'+
+        'vec4 c=texture(u_tex,materialInput.st);'+
+        'material.diffuse=c.rgb*u_dark; material.alpha=c.a; return material;}'}});
+    mats.push(mat);
+    var prim=new Cesium.Primitive({
+      geometryInstances:new Cesium.GeometryInstance({geometry:b.build()}),
+      appearance:new Cesium.MaterialAppearance({material:mat,flat:true,
+        vertexFormat:Cesium.VertexFormat.POSITION_NORMAL_AND_ST}),
+      modelMatrix:frame,asynchronous:false});
+    scene.primitives.add(prim); prims.push(prim);
+    stats.runways++;
+    // 邊燈 + PAPI（兩端左側四盞）
+    var kx2=111320*Math.cos(a.lat*DEG);
+    for(var d=0;d<=ep.len;d+=60){
+      [-1,1].forEach(function(sgn){
+        var lx=ep.a[0]+dirx*d+sx*(hw+3)*sgn,ly=ep.a[1]+diry*d+sy*(hw+3)*sgn;
+        lights.add({position:Cesium.Cartesian3.fromDegrees(
+          a.lon+lx/kx2,a.lat+ly/KY,GROUND+1.2),
+          color:Cesium.Color.fromCssColorString('#ffd9a0'),pixelSize:5,
+          show:nightMode,disableDepthTestDistance:Number.POSITIVE_INFINITY});
+      });
+    }
+    [ep.a,ep.b].forEach(function(end,ei){
+      var sgn=ei===0?1:-1;
+      for(var k=0;k<4;k++){
+        var off=hw+12+k*9;
+        var lx=end[0]+dirx*300*sgn-sx*off*sgn,ly=end[1]+diry*300*sgn-sy*off*sgn;
+        lights.add({position:Cesium.Cartesian3.fromDegrees(
+          a.lon+lx/kx2,a.lat+ly/KY,GROUND+1.4),
+          color:Cesium.Color.fromCssColorString(k<2?'#ffffff':'#ff5040'),
+          pixelSize:6,show:nightMode,
+          disableDepthTestDistance:Number.POSITIVE_INFINITY});
+      }
+    });
+  });
+  if(ground.pos.length){
+    for(var ni=0;ni<ground.nor.length;ni+=3){
+      ground.nor[ni]=0;ground.nor[ni+1]=0;ground.nor[ni+2]=1;}
+    prims.push(addPrimitive(ground,frame));
+  }
+  if(termB.pos.length)prims.push(addPrimitive(termB,frame,false,null,
+    buildingAppearance(buildingMaterial)));
+  scene.primitives.add(lights);
+  airportStats.buildMs.push(Math.round(performance.now()-t0));
+  airportStats.builds++;
+  return {prims:prims,lights:lights,mats:mats,stats:stats};
+}
+function queueAirportBuild(a,priority){
+  var cur=airportPrims.get(a.id);
+  if(cur&&(cur.state==='ready'||cur.state==='loading'))return cur;
+  var rec={state:'loading',airport:a,prims:[],lights:null,mats:[],
+    stats:null,source:'',error:'',startedAt:performance.now()};
+  airportPrims.set(a.id,rec);
+  updateAirportLoading(a);
+  idbGet('apt1:'+a.id,'airports').then(function(cached){
+    if(cached){finishAirport(a,rec,cached,'idb-cache');return;}
+    var t0=performance.now();
+    return fetchOverpass(null,aerowayQuery(a)).then(function(data){
+      airportStats.fetchMs.push(Math.round(performance.now()-t0));
+      var parsed=parseAeroway(data,a);
+      idbPut('apt1:'+a.id,parsed,'airports');
+      finishAirport(a,rec,parsed,'osm');
+    });
+  }).catch(function(e){
+    // 抓不到不靜默：用 OurAirports 跑道資料先建，狀態講明降級
+    airportStats.failures++; airportStats.fallbacks++;
+    rec.error=e.message||String(e);
+    console.error('airport load fail',a.id,rec.error);
+    finishAirport(a,rec,{runways:[],taxiways:[],aprons:[],terminals:[],jets:[]},
+      'ourairports-fallback');
+  });
+  return rec;
+}
+function finishAirport(a,rec,data,source){
+  try{
+    var built=buildAirportGeometry(a,data,source);
+    rec.prims=built.prims;rec.lights=built.lights;rec.mats=built.mats;
+    rec.stats=built.stats;rec.source=built.stats.source;rec.state='ready';
+    rec.readyMs=Math.round(performance.now()-rec.startedAt);
+    if(a.icao==='RCSS'&&runwayPrimRef){runwayPrimRef.show=false;
+      for(var i=0;i<runwayLights.length;i++)runwayLights.get(i).show=false;}
+    if(nightMode)setNight(true);
+  }catch(e){
+    rec.state='failed';rec.error=e.message||String(e);
+    console.error('airport build fail',a.id,e);
+  }
+  updateAirportLoading(a);
+  updateStreamStatus();
+}
+function updateAirportLoading(a){
+  if(!loadState.airportNeeded)return;
+  var target=spawnInfo&&spawnInfo.type==='airport'?spawnInfo.airport:
+    airportByCode['RCSS'];
+  if(!target||a.id!==target.id)return;
+  var rec=airportPrims.get(a.id);
+  loadState.airportFrac=rec&&rec.state==='ready'?1:(rec?0.35:0);
+  loadState.airportLabel=(target.icao||target.id)+' 跑道即時生成';
+  updateLoadingUI();
+}
+function evictFarAirports(){
+  if(!state.pos)return;
+  var ll=enuToLatLon(state.pos);
+  airportPrims.forEach(function(rec,id){
+    if(rec.state!=='ready')return;
+    if(spawnInfo&&spawnInfo.type==='airport'&&spawnInfo.airport.id===id)return;
+    if(distM(ll.lat,ll.lon,rec.airport.lat,rec.airport.lon)>45000){
+      rec.prims.forEach(function(p){scene.primitives.remove(p);});
+      if(rec.lights)scene.primitives.remove(rec.lights);
+      airportPrims.delete(id);
+    }
+  });
+}
+setInterval(function(){
+  if(!airportsLoaded||!state.pos||mapPaused)return;
+  var ll=enuToLatLon(state.pos);
+  var near=nearestAirport(ll.lat,ll.lon,14000);
+  if(near)queueAirportBuild(near.airport,false);
+  evictFarAirports();
+},2500);
+
+// ---- 傳送（地圖/搜尋/預設共用，動畫載入畫面擋住）----
+function beginTeleportLoading(label,airportNeeded){
+  loadState.airportNeeded=!!airportNeeded;
+  loadState.airportFrac=airportNeeded?0:1;
+  loadState.startedAt=performance.now();
+  loadState.timedOut=false;
+  streamStartedAt=performance.now();
+  mapPaused=true;
+  showLoading({reset:true,title:'RM 飛行模擬',sub:label,buttons:true});
+  document.getElementById('startBtn').textContent='載入中…';
+}
+function teleportToAirport(a){
+  if(!a||!a.rwy.length)return;
+  var rwy=a.rwy[0];
+  spawnInfo={type:'airport',airport:a,rwy:rwy};
+  closeMap();
+  beginTeleportLoading(a.icao+' '+(a.city||a.name)+' · 跑道 '+rwy.le+' 起飛',true);
+  setOrigin(a.lat,a.lon,false);
+  var thr=toENU(rwy.leLat,rwy.leLon,0);
+  var hdg=rwy.hdg*DEG;
+  state={pos:new Cesium.Cartesian3(thr.x+Math.sin(hdg)*180,
+      thr.y+Math.cos(hdg)*180,GROUND+1.55*PLANE_SCALE),
+    heading:rwy.hdg,pitch:0,roll:0,speed:0,throttle:0,stickX:0,stickY:0,
+    onGround:true,crashed:false,vspeed:0};
+  camPos=null;updateThrottleUI();hideMsg();
+  queueAirportBuild(a,true);
+  updateAirportLoading(a);
+  streamTick(true);
+  updateStreamStatus();
+}
+function teleportToPlace(lat,lon,name){
+  spawnInfo={type:'place',lat:lat,lon:lon,name:name||''};
+  closeMap();
+  beginTeleportLoading((name||'目的地')+' 上空 · 房子即時生成',false);
+  teleportLatLon(lat,lon,420,state.heading||180,55);
+  streamTick(true);
+  updateStreamStatus();
+}
+
+// ---- 全球地圖（Leaflet + OSM）----
+var worldMap=null,planeMarker=null,airportLayer=null,selectedDest=null;
+function initMap(){
+  if(worldMap)return;
+  worldMap=L.map('worldMap',{worldCopyJump:true,zoomControl:true})
+    .setView([25.05,121.55],5);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(worldMap);
+  airportLayer=L.layerGroup().addTo(worldMap);
+  planeMarker=L.circleMarker([25.07,121.55],{radius:8,color:'#fff',weight:2,
+    fillColor:'#2563eb',fillOpacity:1}).addTo(worldMap);
+  worldMap.on('moveend zoomend',refreshMapMarkers);
+  worldMap.on('click',function(e){
+    selectDest({type:'place',lat:e.latlng.lat,lon:e.latlng.lng,
+      name:e.latlng.lat.toFixed(3)+', '+e.latlng.lng.toFixed(3)});
+  });
+  var row=document.getElementById('presetRow');
+  PRESETS.forEach(function(p){
+    var btn=document.createElement('button');
+    btn.className='preset';btn.textContent=p.label;
+    btn.addEventListener('click',function(){
+      var a=airportByCode[p.code];
+      if(a)teleportToAirport(a);
+      else showMsg('機場資料載入中','稍等一下再點',2200);
+    });
+    row.appendChild(btn);
+  });
+}
+function refreshMapMarkers(){
+  if(!worldMap||!airportsLoaded)return;
+  var zoom=worldMap.getZoom(),bounds=worldMap.getBounds();
+  airportLayer.clearLayers();
+  var shown=0;
+  for(var i=0;i<AIRPORTS.length&&shown<650;i++){
+    var a=AIRPORTS[i];
+    if(zoom<4&&!(a.type===2&&a.sched))continue;
+    if(zoom<6&&a.type!==2)continue;
+    if(zoom<8&&!a.sched&&a.type!==2)continue;
+    if(!bounds.contains([a.lat,a.lon]))continue;
+    (function(ap){
+      var m=L.circleMarker([ap.lat,ap.lon],{radius:ap.type===2?6:4.5,
+        color:'#fff',weight:1.4,fillColor:ap.type===2?'#f59e0b':'#60a5fa',
+        fillOpacity:0.95});
+      m.on('click',function(e){
+        L.DomEvent.stopPropagation(e);
+        selectDest({type:'airport',airport:ap});
+      });
+      m.addTo(airportLayer);
+    })(a);
+    shown++;
+  }
+}
+function selectDest(dest){
+  selectedDest=dest;
+  var sheet=document.getElementById('mapSheet');
+  document.getElementById('mapHint').style.display='none';
+  if(dest.type==='airport'){
+    var a=dest.airport,r=a.rwy[0];
+    document.getElementById('sheetTitle').textContent=
+      a.icao+(a.iata?' / '+a.iata:'')+' · '+a.name;
+    document.getElementById('sheetBody').textContent=
+      (a.city?a.city+' · ':'')+a.country+' · 跑道 '+r.le+'/'+r.he+' · '+
+      r.len+'m · 傳送到跑道 '+r.le+' 起飛';
+    document.getElementById('mapGo').textContent='傳送到跑道起飛';
+  }else{
+    document.getElementById('sheetTitle').textContent=dest.name||'目的地';
+    document.getElementById('sheetBody').textContent=
+      dest.lat.toFixed(4)+', '+dest.lon.toFixed(4)+' · 傳送到上空直接飛';
+    document.getElementById('mapGo').textContent='傳送到上空';
+  }
+  sheet.style.display='block';
+}
+function openMap(){
+  initMap();
+  mapPaused=true;
+  document.getElementById('mapOverlay').classList.add('open');
+  var ll=enuToLatLon(state.pos);
+  setTimeout(function(){
+    worldMap.invalidateSize();
+    worldMap.setView([ll.lat,ll.lon],Math.max(worldMap.getZoom(),6));
+    planeMarker.setLatLng([ll.lat,ll.lon]);planeMarker.bringToFront();
+    refreshMapMarkers();
+  },60);
+}
+function closeMap(){
+  document.getElementById('mapOverlay').classList.remove('open');
+  document.getElementById('mapSheet').style.display='none';
+  document.getElementById('mapHint').style.display='';
+  document.getElementById('searchResults').style.display='none';
+  if(loadState.entered)mapPaused=false;
+}
+document.getElementById('btnMap').addEventListener('click',openMap);
+document.getElementById('mapClose').addEventListener('click',closeMap);
+document.getElementById('mapGo').addEventListener('click',function(){
+  if(!selectedDest)return;
+  if(selectedDest.type==='airport')teleportToAirport(selectedDest.airport);
+  else teleportToPlace(selectedDest.lat,selectedDest.lon,selectedDest.name);
+});
+window.addEventListener('keydown',function(e){
+  if(e.code==='KeyM'){document.getElementById('mapOverlay').classList.contains('open')?closeMap():openMap();}
+  if(e.code==='Escape')closeMap();
+});
+
+// ---- 搜尋：機場本地清單優先 + Nominatim 地名（限流/attribution）----
+var searchTimer=null,lastNominatimAt=0;
+function renderSearchResults(items){
+  var box=document.getElementById('searchResults');
+  box.innerHTML='';
+  if(!items.length){box.style.display='none';return;}
+  items.forEach(function(it){
+    var btn=document.createElement('button');
+    btn.className='srItem';
+    btn.innerHTML='';
+    var t=document.createElement('span');t.textContent=it.title;
+    var s=document.createElement('small');s.textContent=it.sub;
+    btn.appendChild(t);btn.appendChild(s);
+    btn.addEventListener('click',function(){
+      box.style.display='none';
+      if(it.airport)teleportToAirport(it.airport);
+      else teleportToPlace(it.lat,it.lon,it.title);
+    });
+    box.appendChild(btn);
+  });
+  box.style.display='flex';
+}
+function searchPlaces(q){
+  q=(q||'').trim();
+  if(q.length<2){renderSearchResults([]);return;}
+  var items=[],seen={};
+  var alias=AIRPORT_ALIAS[q];
+  if(alias&&airportByCode[alias]){
+    var aa=airportByCode[alias];seen[aa.id]=1;
+    items.push({airport:aa,title:aa.icao+' · '+aa.name,sub:(aa.city||'')+' 機場 · 跑道起飛'});
+  }
+  var qu=q.toUpperCase();
+  for(var i=0;i<AIRPORTS.length&&items.length<6;i++){
+    var a=AIRPORTS[i];
+    if(seen[a.id])continue;
+    if(a.icao===qu||a.iata===qu||a.id===qu||
+       a.name.toLowerCase().indexOf(q.toLowerCase())>=0||
+       (a.city&&a.city.toLowerCase().indexOf(q.toLowerCase())>=0)){
+      seen[a.id]=1;
+      items.push({airport:a,title:a.icao+(a.iata?' / '+a.iata:'')+' · '+a.name,
+        sub:(a.city?a.city+' · ':'')+a.country+' 機場 · 跑道起飛'});
+    }
+  }
+  renderSearchResults(items);
+  // Nominatim 地名搜尋（政策：最多 1 req/s、附 attribution、不打爆）
+  var wait=Math.max(0,1100-(Date.now()-lastNominatimAt));
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(function(){
+    lastNominatimAt=Date.now();
+    fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q='+
+      encodeURIComponent(q),{headers:{'Accept':'application/json',
+      'Accept-Language':'zh-TW,zh,en'}})
+    .then(function(r){return r.json();})
+    .then(function(rows){
+      var merged=items.slice();
+      var seenPlace={};
+      (rows||[]).forEach(function(row){
+        var key=parseFloat(row.lat).toFixed(3)+','+parseFloat(row.lon).toFixed(3);
+        if(seenPlace[key])return; seenPlace[key]=1;
+        merged.push({lat:parseFloat(row.lat),lon:parseFloat(row.lon),
+          title:row.name||row.display_name.split(',')[0],
+          sub:row.display_name.split(',').slice(1,3).join(',')+
+            ' · 傳送到上空（© OpenStreetMap / Nominatim）'});
+      });
+      if(document.getElementById('mapSearch').value.trim()===q)
+        renderSearchResults(merged.slice(0,9));
+    }).catch(function(e){console.error('nominatim fail',e);});
+  },Math.max(550,wait));
+}
+document.getElementById('mapSearch').addEventListener('input',function(e){
+  searchPlaces(e.target.value);
+});
 
 // ---- 自動化驗證 API（截圖腳本用）----
 window.__RMFS__={
@@ -1809,6 +2461,24 @@ window.__RMFS__={
       queue:fetchQueue.length,fetchActive:fetchActive};
   },
   teleportLatLon:teleportLatLon,
+  openMap:openMap,closeMap:closeMap,
+  teleportAirport:function(code){var a=airportByCode[code];
+    if(!a)return false;teleportToAirport(a);return true;},
+  teleportPlace:teleportToPlace,
+  searchPlaces:searchPlaces,
+  airportsLoaded:function(){return airportsLoaded;},
+  airportStats:function(){
+    var list=[];airportPrims.forEach(function(rec,id){
+      list.push({id:id,state:rec.state,source:rec.source,error:rec.error,
+        readyMs:rec.readyMs||null,stats:rec.stats});});
+    return {loaded:airportsLoaded,count:AIRPORTS.length,list:list,
+      builds:airportStats.builds,fetchMs:airportStats.fetchMs.slice(),
+      buildMs:airportStats.buildMs.slice(),fallbacks:airportStats.fallbacks,
+      failures:airportStats.failures};},
+  mapState:function(){return {open:document.getElementById('mapOverlay')
+    .classList.contains('open'),paused:mapPaused,
+    markers:airportLayer?airportLayer.getLayers().length:0,
+    spawn:spawnInfo?spawnInfo.type:null};},
   state:function(){return {speed:state.speed,alt:state.pos.z-GROUND,heading:state.heading,
     pitch:state.pitch,roll:state.roll,onGround:state.onGround,crashed:state.crashed,
     throttle:state.throttle,x:state.pos.x,y:state.pos.y};},
