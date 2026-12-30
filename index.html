@@ -33,10 +33,41 @@
   #msg{position:absolute;left:50%;top:22%;transform:translateX(-50%);background:rgba(10,16,28,.78);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:14px 20px;text-align:center;z-index:12;display:none;max-width:86vw}
   #msg b{font-size:18px}
   #msg p{margin:6px 0 0;font-size:13px;opacity:.85}
-  #intro{position:absolute;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:linear-gradient(to top,rgba(4,8,16,.72),rgba(4,8,16,0) 55%);pointer-events:none}
-  #introCard{pointer-events:auto;margin:0 14px calc(env(safe-area-inset-bottom) + 92px);max-width:520px;width:100%;background:rgba(10,16,28,.82);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:16px 18px}
-  #introCard h1{font-size:19px;margin:0 0 6px}
-  #introCard p{font-size:13.5px;line-height:1.65;margin:0 0 8px;opacity:.92}
+  #intro{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#0d1626 0%,#0b1220 55%,#081020 100%);transition:opacity .65s ease;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+  #intro.fading{opacity:0;pointer-events:none}
+  #introCard{width:100%;max-width:440px;text-align:center}
+  #introCard .planeMark{width:72px;height:72px;margin:0 auto 14px;color:#7fb2f0}
+  #introCard .sub{font-size:13px;opacity:.75;letter-spacing:.14em;margin:0 0 22px}
+  #loadStage{font-size:14px;font-weight:600;margin:0 0 10px;min-height:20px}
+  #loadTrack{height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;margin:0 0 10px}
+  #loadFill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#60a5fa);transition:width .45s ease}
+  #loadRow{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;opacity:.85;margin:0 0 6px}
+  #loadPct{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;opacity:1}
+  #loadDetail{font-size:12px;opacity:.65;margin:0 0 18px;min-height:16px;font-variant-numeric:tabular-nums}
+  #loadNote{display:none;font-size:13px;line-height:1.6;color:#fca5a5;background:rgba(127,29,29,.28);border:1px solid rgba(248,113,113,.45);border-radius:12px;padding:10px 12px;margin:0 0 14px}
+  /* 載入動畫（v4.1）：雲朵飄移 + 飛機浮動傾斜 + 進度條流光，純視覺不影響真實進度 */
+  #intro{overflow:hidden}
+  .cloud{position:absolute;border-radius:999px;background:radial-gradient(ellipse at center,rgba(147,183,232,.20),rgba(147,183,232,0) 70%);pointer-events:none;animation:cloudDrift linear infinite}
+  .cloud.c1{width:280px;height:74px;top:9%;left:-300px;animation-duration:26s}
+  .cloud.c2{width:200px;height:56px;top:20%;left:-220px;animation-duration:19s;animation-delay:-7s;opacity:.8}
+  .cloud.c3{width:340px;height:88px;top:72%;left:-360px;animation-duration:34s;animation-delay:-15s;opacity:.65}
+  .cloud.c4{width:170px;height:48px;top:84%;left:-190px;animation-duration:16s;animation-delay:-4s;opacity:.75}
+  @keyframes cloudDrift{from{transform:translateX(0)}to{transform:translateX(calc(100vw + 420px))}}
+  #introCard{position:relative;z-index:1}
+  #introCard .planeMark{animation:planeBob 2.6s ease-in-out infinite}
+  @keyframes planeBob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-9px) rotate(3deg)}}
+  #loadTrack{position:relative;overflow:visible}
+  #loadFill{position:relative;overflow:hidden}
+  #loadFill::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.45) 50%,transparent 75%);background-size:220% 100%;animation:fillShimmer 1.4s linear infinite}
+  @keyframes fillShimmer{from{background-position:180% 0}to{background-position:-60% 0}}
+  #loadTip{position:absolute;top:50%;left:0%;width:22px;height:22px;margin:-11px 0 0 -11px;color:#dbeafe;transition:left .45s ease;filter:drop-shadow(0 1px 4px rgba(37,99,235,.8));pointer-events:none}
+  #loadStage::after{content:'';animation:stageDots 1.2s steps(4) infinite}
+  #intro.loadReady #loadStage::after{animation:none;content:''}
+  @keyframes stageDots{0%{content:''}25%{content:'·'}50%{content:'··'}75%{content:'···'}}
+  @media (prefers-reduced-motion:reduce){.cloud,#introCard .planeMark,#loadFill::after,#loadStage::after{animation:none}}
+  #earlyBtn{display:none;width:100%;padding:11px;border:1px solid rgba(255,255,255,.3);border-radius:12px;background:transparent;color:#fff;font-size:14px;cursor:pointer;margin-top:10px}
+  #introCard h1{font-size:26px;margin:0 0 6px;letter-spacing:.06em}
+  #introCard p{font-size:13.5px;line-height:1.65;margin:0 0 8px;opacity:.92;text-align:left}
   #startBtn{width:100%;padding:13px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
   #credit{position:absolute;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 5px);font-size:9px;opacity:.8;z-index:9;pointer-events:none;text-shadow:0 1px 2px #000;text-align:center}
   #loading{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 76px);transform:translateX(-50%);background:rgba(10,16,28,.7);border-radius:999px;padding:6px 14px;font-size:12px;z-index:10;display:none}
@@ -46,7 +77,7 @@
 <body>
 <div id="cesiumContainer"></div>
 <div id="topbar">
-  <div id="title"><b>RM 飛行模擬</b><span>技術驗證版 v4 · 即時生成建築 · 松山機場 RCSS 跑道 10</span></div>
+  <div id="title"><b>RM 飛行模擬</b><span>技術驗證版 v4.1 · 即時生成建築 · 松山機場 RCSS 跑道 10</span></div>
   <div id="buttons">
     <button class="btn" id="btnView">視角：追尾</button>
     <button class="btn" id="btnNight">夜晚</button>
@@ -68,11 +99,19 @@
   <div class="chip"><small>FPS</small><b id="hFps">--</b></div>
 </div>
 <div id="credit"></div>
-<div id="intro"><div id="introCard">
-  <h1>從松山機場起飛，飛去看 101</h1>
+<div id="intro"><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div><div class="cloud c4"></div><div id="introCard">
+  <svg class="planeMark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 6v34"/><path d="M32 14 L10 30v6l22-7 22 7v-6z"/><path d="M32 40 L20 50v5l12-4 12 4v-5z"/><circle cx="32" cy="8" r="2.6" fill="currentColor" stroke="none"/></svg>
+  <h1>RM 飛行模擬</h1>
+  <p class="sub">松山機場起飛 · 房子即時生成</p>
+  <p id="loadStage">載入引擎</p>
+  <div id="loadTrack"><div id="loadFill"></div><svg id="loadTip" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="M32 4 L38 26 L58 40v6L38 38v10l7 6v5l-13-4-13 4v-5l7-6V38L6 46v-6l20-14z"/></svg></div>
+  <div id="loadRow"><span id="loadStageSmall">準備中</span><span id="loadPct">0%</span></div>
+  <p id="loadDetail" style="text-align:center">正在準備跑道與周圍建築，載好才進場</p>
+  <div id="loadNote"></div>
   <p>右邊油門推到底加速，速度夠了把左邊搖桿往下拉抬頭起飛。起飛後往右轉（南邊）就是信義區和台北 101。電腦：W/S 油門、方向鍵控制。</p>
-  <p style="opacity:.7;font-size:12px">技術驗證版 v4：房子即時生成——飛到哪，OSM 建築就串流生成到哪（程序立面/陽台/招牌色帶/屋頂水塔鐵皮加蓋、夜晚亮燈），地形暫為平地。不是導航工具。</p>
-  <button id="startBtn" disabled style="opacity:.55">房子生成中…</button>
+  <p style="opacity:.7;font-size:12px">技術驗證版 v4.1：房子即時生成——飛到哪，OSM 建築就串流生成到哪，地形暫為平地。不是導航工具。</p>
+  <button id="startBtn" disabled style="opacity:.55">載入中…</button>
+  <button id="earlyBtn">房子還在生成，先進場</button>
 </div></div>
 
 <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
@@ -117,6 +156,17 @@ var viewer=new Cesium.Viewer('cesiumContainer',{
 var scene=viewer.scene;
 viewer.resolutionScale=Math.min(window.devicePixelRatio||1,1.5);
 scene.globe.enableLighting=true;
+// ---- 首次載入畫面（v4.1）：全螢幕擋住 + 真實進度 ----
+// 權重：引擎 10%（Cesium script 載完才跑到這）+ 衛星影像 25%（圖磚佇列實算）
+//       + 房子 65%（跑道周圍內圈 3x3=9 格 ready 比例）
+var loadState={imagery:0,tileQueueMax:0,tilesDone:false,shown:0,entered:false,
+  ready:false,timedOut:false,failedInner:0,innerReady:0,innerTotal:9,buildings:0};
+scene.globe.tileLoadProgressEvent.addEventListener(function(queue){
+  if(queue>loadState.tileQueueMax)loadState.tileQueueMax=queue;
+  if(queue===0&&loadState.tileQueueMax>0){loadState.imagery=1;loadState.tilesDone=true;}
+  else if(loadState.tileQueueMax>0)
+    loadState.imagery=Math.max(loadState.imagery,1-queue/loadState.tileQueueMax);
+});
 scene.globe.depthTestAgainstTerrain=false;
 scene.fog.enabled=true; scene.fog.density=0.000045; // v3 降霧，避免白天洗白
 scene.skyAtmosphere.show=false;
@@ -862,6 +912,73 @@ function desiredCells(){
   }
   return {center:c,list:out};
 }
+function updateLoadingUI(){
+  if(loadState.entered)return;
+  var waited=performance.now()-streamStartedAt;
+  var innerFrac=loadState.innerTotal?loadState.innerReady/loadState.innerTotal:0;
+  var pct=Math.round(10+25*loadState.imagery+65*innerFrac);
+  if(pct<loadState.shown)pct=loadState.shown; // 進度不倒退
+  loadState.shown=pct;
+  var stage,small;
+  document.getElementById('intro').classList.toggle('loadReady',!!loadState.ready);
+  if(loadState.ready){stage='載入完成';small='跑道與周圍建築就緒';}
+  else if(!loadState.tilesDone&&loadState.imagery<1){stage='載入衛星影像';small='衛星影像 '+Math.round(loadState.imagery*100)+'%';}
+  else{stage='房子即時生成中';small='房子 '+loadState.innerReady+'/'+loadState.innerTotal+' 格';}
+  document.getElementById('loadStage').textContent=stage;
+  document.getElementById('loadStageSmall').textContent=small;
+  document.getElementById('loadFill').style.width=pct+'%';
+  document.getElementById('loadTip').style.left=pct+'%';
+  document.getElementById('loadPct').textContent=pct+'%';
+  document.getElementById('loadDetail').textContent=
+    '衛星影像 '+Math.round(loadState.imagery*100)+'% · 房子 '+
+    loadState.innerReady+'/'+loadState.innerTotal+' 格 · '+
+    loadState.buildings.toLocaleString()+' 棟';
+  var note=document.getElementById('loadNote'),early=document.getElementById('earlyBtn');
+  if(loadState.failedInner>0&&!loadState.ready){
+    note.style.display='block';
+    note.textContent='建築載入失敗，重試中（'+loadState.failedInner+' 格）——網路或建築伺服器忙碌，進度會停在這裡等重試成功，不會假裝載完。';
+    early.style.display='block';
+  }else if(loadState.timedOut&&!loadState.ready){
+    note.style.display='block';
+    note.textContent='等超過 60 秒了，房子還在生成中。你可以繼續等，或先進場，房子會在背景繼續生。';
+    early.style.display='block';
+  }else if(waited>15000&&!loadState.ready){
+    note.style.display='none'; early.style.display='block';
+  }else{note.style.display='none'; if(!loadState.ready)early.style.display='none';}
+  var btn=document.getElementById('startBtn');
+  if(loadState.ready){
+    btn.disabled=false;btn.style.opacity='1';btn.textContent='開始飛行';
+    early.style.display='none';
+  }else{
+    btn.disabled=true;btn.style.opacity='.55';
+    btn.textContent='載入中 '+pct+'%';
+  }
+}
+// 可重用載入畫面（之後傳送載入也用同一個）：showLoading 顯示、hideLoading 淡出
+function showLoading(opts){
+  opts=opts||{};
+  var intro=document.getElementById('intro');
+  loadState.entered=false;
+  if(opts.reset){loadState.ready=false;loadState.shown=0;loadState.innerReady=0;
+    loadState.failedInner=0;loadState.timedOut=false;}
+  if(opts.title)document.querySelector('#introCard h1').textContent=opts.title;
+  if(opts.sub)document.querySelector('#introCard .sub').textContent=opts.sub;
+  if(opts.stage)document.getElementById('loadStage').textContent=opts.stage;
+  var showBtns=opts.buttons!==false;
+  document.getElementById('startBtn').style.display=showBtns?'':'none';
+  if(!showBtns)document.getElementById('earlyBtn').style.display='none';
+  intro.style.display='flex';
+  requestAnimationFrame(function(){intro.classList.remove('fading');});
+  updateLoadingUI();
+}
+function hideLoading(){
+  if(loadState.entered)return;
+  loadState.entered=true;
+  var intro=document.getElementById('intro');
+  intro.classList.add('fading');
+  setTimeout(function(){intro.style.display='none';},700);
+}
+function enterFlight(){hideLoading();}
 function updateStreamStatus(){
   var el=document.getElementById('streamStatus');
   var want=desiredCells().list, ready=0, failed=0, total=0;
@@ -883,18 +1000,28 @@ function updateStreamStatus(){
       ' 棟（飛到哪生到哪）';
     el.style.borderColor='rgba(255,255,255,.16)';
   }
+  // 首次載入進度（v4.1）：內圈 3x3 就緒比例 + 失敗格數
+  var innerList=want.filter(function(w){return w.cheb<=1;});
+  var innerReadyN=0,innerFailedN=0;
+  innerList.forEach(function(w){
+    var cell=streamCells.get(cellKey(w.ix,w.iy));
+    if(cell&&cell.state==='ready')innerReadyN++;
+    if(cell&&cell.state==='failed')innerFailedN++;
+  });
+  loadState.innerReady=innerReadyN;
+  loadState.innerTotal=innerList.length||9;
+  loadState.failedInner=innerFailedN;
+  loadState.buildings=streamStats.buildingsNow;
+  var waitedMs=performance.now()-streamStartedAt;
+  if(waitedMs>60000)loadState.timedOut=true;
+  if(scene.globe.tilesLoaded){loadState.imagery=1;loadState.tilesDone=true;}
+  loadState.ready=(innerReadyN>=loadState.innerTotal&&loadState.tilesDone);
+  updateLoadingUI();
   if(!streamStats.initialReady){
-    var inner=want.filter(function(w){return w.cheb<=1;});
-    var innerReady=inner.every(function(w){
-      var cell=streamCells.get(cellKey(w.ix,w.iy));
-      return cell&&cell.state==='ready';});
-    var waited=performance.now()-streamStartedAt;
-    if(innerReady||waited>60000){
+    var innerReady=innerReadyN>=loadState.innerTotal;
+    if(innerReady||waitedMs>60000){
       streamStats.initialReady=true;
-      streamStats.initialReadyMs=Math.round(waited);
-      var btn=document.getElementById('startBtn');
-      btn.disabled=false; btn.style.opacity='1';
-      btn.textContent=innerReady?'開始飛行':'開始飛行（建築仍在載入）';
+      streamStats.initialReadyMs=Math.round(waitedMs);
     }
   }
 }
@@ -1515,6 +1642,17 @@ function setNight(on){
   viewer.clock.currentTime=Cesium.JulianDate.fromIso8601(on?'2026-12-30T12:30:00Z':'2026-12-30T04:00:00Z');
   viewer.clock.shouldAnimate=false;
   scene.globe.enableLighting=true;
+// ---- 首次載入畫面（v4.1）：全螢幕擋住 + 真實進度 ----
+// 權重：引擎 10%（Cesium script 載完才跑到這）+ 衛星影像 25%（圖磚佇列實算）
+//       + 房子 65%（跑道周圍內圈 3x3=9 格 ready 比例）
+var loadState={imagery:0,tileQueueMax:0,tilesDone:false,shown:0,entered:false,
+  ready:false,timedOut:false,failedInner:0,innerReady:0,innerTotal:9,buildings:0};
+scene.globe.tileLoadProgressEvent.addEventListener(function(queue){
+  if(queue>loadState.tileQueueMax)loadState.tileQueueMax=queue;
+  if(queue===0&&loadState.tileQueueMax>0){loadState.imagery=1;loadState.tilesDone=true;}
+  else if(loadState.tileQueueMax>0)
+    loadState.imagery=Math.max(loadState.imagery,1-queue/loadState.tileQueueMax);
+});
   litMaterial.uniforms.u_ambient=on?0.26:0.60;
   litMaterial.uniforms.u_tint=on?new Cesium.Cartesian3(0.55,0.62,0.85):new Cesium.Cartesian3(1,1,1);
   litMaterial101.uniforms.u_ambient=on?0.85:0.60;
@@ -1595,8 +1733,8 @@ document.getElementById('btnNight').addEventListener('click',function(){setNight
 document.getElementById('btnImagery').addEventListener('click',function(){
   setImagery(imageryMode==='esri'?'eox':'esri');});
 document.getElementById('btnReset').addEventListener('click',function(){resetToRunway();camPos=null;});
-document.getElementById('startBtn').addEventListener('click',function(){
-  document.getElementById('intro').style.display='none';});
+document.getElementById('startBtn').addEventListener('click',enterFlight);
+document.getElementById('earlyBtn').addEventListener('click',enterFlight);
 
 var msgTimer=null;
 function showMsg(title,body,ms){
@@ -1622,6 +1760,7 @@ function loop(now){
     var _ll=enuToLatLon(state.pos); setOrigin(_ll.lat,_ll.lon,true);
   }
   streamTick(false);
+  if(!loadState.entered)updateLoadingUI();
   // 物理子步進
   var steps=Math.max(1,Math.min(32,Math.round(dt/0.016)));
   for(var i=0;i<steps;i++) stepPhysics(dt/steps);
@@ -1635,6 +1774,7 @@ function loop(now){
     document.getElementById('loading').style.display='block';
     if(scene.globe.tilesLoaded||now-startedAt>25000){
       tilesReadyAt=performance.now();
+      loadState.imagery=1;loadState.tilesDone=true;
       document.getElementById('loading').style.display='none';
     }
   }
@@ -1678,7 +1818,14 @@ window.__RMFS__={
   setNight:setNight,
   setImagery:setImagery,
   reset:function(){resetToRunway();camPos=null;},
-  hideIntro:function(){document.getElementById('intro').style.display='none';},
+  hideIntro:function(){loadState.entered=true;document.getElementById('intro').style.display='none';},
+  showLoading:showLoading,hideLoading:hideLoading,
+  loadingState:function(){return {pct:loadState.shown,imagery:loadState.imagery,
+    innerReady:loadState.innerReady,innerTotal:loadState.innerTotal,
+    failedInner:loadState.failedInner,ready:loadState.ready,
+    entered:loadState.entered,timedOut:loadState.timedOut,
+    buildings:loadState.buildings,
+    stage:document.getElementById('loadStage').textContent};},
   teleport:function(name){
     if(name==='runway'){resetToRunway();}
     else if(['climb','citylow','streetlow','t101'].indexOf(name)>=0&&
