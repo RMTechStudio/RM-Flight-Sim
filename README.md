@@ -1,4 +1,52 @@
-# RM 飛行模擬 — 技術驗證版 v6.1（真飛機模型＋選機＋橫向 HUD）
+# RM 飛行模擬 — 技術驗證版 v6.2（真實性能物理＋自動煞車＋新開場/載入）
+
+v6.2 依查證的真實性能調物理（見下表），不再街機加速：引擎 spool-up
+（737 約 6 秒、A380 約 8 秒到起飛推力，油門是命令、推力跟轉速走，音效與風扇
+也跟 spool），737 襟翼 5 滑跑到 Vr 145kt 約 29 秒／1,020m，A380 襟翼 2 到
+Vr 157kt 約 41 秒／1,670m（本機模擬量測，見驗證）。爬升/轉彎/減速照客機量級：
+正常坡度上限 737 33°／A380 25°、俯仰率與滾轉率調慢、乾淨構型減速慢（滑）。
+妥協（可玩性）：重量固定典型值不模擬燃油/載重變化；巡航以低空 IAS 量級呈現
+（Vmo 340kt 上限，不模擬高空 TAS/Mach 換算）；俯仰率仍比真機拉桿 2–3°/s 快；
+地形仍平地、無風。V1/Vr/V2 照典型重量：737 襟翼5 140/145/157kt、
+A380 襟翼2 140/157/171kt，語音喊話保留。
+
+使用者實測修正：自動煞車 OFF/1/2/3/MAX/RTO（點煞車圖示展開檔位格，觸地自動
+煞車、RTO 90kt 後收油門全煞、踩手動煞車解除自動；長按煞車圖示或 B 鍵手動）；
+方向舵改右下角橫向滑桿左右拉、放開回正；小地圖半透明深色/衛星可切換、
+透明度可調（選單）；鎖頁面 pinch/連點縮放（全螢幕地圖除外）與長按複製選單；
+單位全站統一 knots＋ft。底部授權文字縮到左下角最小標示，完整授權在選單
+「關於／授權」。開場重做遊戲主選單風：全幅深色氛圍、飛機大圖橫幅（選中琥珀
+框）、出發地精簡文字列、醒目開始按鈕，844×390 一畫面放完不捲動。載入畫面
+重做極簡航空風：SVG 飛機剪影沿航線虛線移動、細進度線、跑道燈光點綴，
+真實百分比與階段文字保留。
+
+## 性能查證（2026-12-30 查，典型值，實際依重量/天氣/跑道而異）
+
+| 項目 | Boeing 737-800 | Airbus A380-800 |
+|---|---|---|
+| MTOW | 79,016 kg | 575,000 kg |
+| 引擎推力 | 2× CFM56-7B26 各 26,400 lbf（117 kN） | 4× Trent 900/GP7200 各約 78,000 lbf（348 kN） |
+| 推重比 | MTOW 0.30、典型 65t 約 0.37 | MTOW 0.25、典型 500t 約 0.28 |
+| V1/Vr/V2 典型 | 襟翼5（65–70t）約 140/145/152–157 kt | 襟翼1+F/2（440–500t）約 140/157/167–175 kt |
+| 起飛距離 | 約 2,300 m（MTOW 場長量級） | 約 3,000 m（MTOW） |
+| 爬升率 | 初期約 3,000 ft/min（165kt） | 初期約 1,500 ft/min（190kt），FL150 前約 2,500 |
+| 巡航 | Mach 0.785、453 kt TAS、FL350–410 | Mach 0.85、488 kt TAS、FL350–400（上限 43,000 ft） |
+| Vmo/Mmo | 340 kt / Mach 0.82 | 340 kt / Mach 0.89 |
+| 失速/進場 | Vref30 約 142 kt（60t）、進場約 147 kt | Vs0 約 112 kt、Vref 約 138 kt、進場 135–145 kt |
+| 自動煞車減速度 | 1=4、2=5、3=7.2、MAX=14 ft/s²（80kt 下 12）、RTO 全壓 | 同量級（遊戲共用 737 檔位值） |
+| spool-up | CFM56 idle→起飛推力約 6 秒 | 大風扇較慢，約 8 秒量級 |
+
+來源：
+- EUROCONTROL Aircraft Performance Database B738/A388（爬升率/V2/巡航）：
+  https://learningzone.eurocontrol.int/ilp/customs/ATCPFDB/details.aspx?ICAO=B738
+  https://learningzone.eurocontrol.int/ilp/customs/ATCPFDB/details.aspx?ICAO=A388
+- SKYbrary B738（推力/V2/進場）：https://skybrary.aero/aircraft/b738
+- 737 V 速度典型範圍：https://simtuts.com/guides/pmdg-737-cold-dark-startup
+- A380 V 速度/進場表：https://community.infiniteflight.com/t/a380-profiles-guide/880161?u=tyler_shelton
+- A380 規格（MTOW/推力/巡航/Vmo）：https://www.learn-atc.com/tools/aircraft/airbus-a380-800
+- 737 規格（MTOW/推力/巡航/Vmo）：https://www.learn-atc.com/tools/aircraft/boeing-737-800
+- 自動煞車減速度：https://737encyclopedia.com/systems/landing-gear
+- spool-up 時間：https://www.pprune.org/tech-log/242588-spooling-up.html
 
 v6.1 修 v6 飛機機身垂直 bug（Cesium loader 軸校正與程式映射疊加錯誤）；襟翼改多檔位
 （737：0/1/5/15/30/40，A380：0/1/2/3/FULL，點襟翼圖示展開檔位格、目前檔位綠框，
@@ -84,6 +132,7 @@ python3 -m http.server 8931 --directory ~/workspace/rm-flight-sim
 - `data/buildings.json` — v3 預打包建築（v4 已退場，程式不再讀；保留供 v3 部署）
 - `data/airports.json` — OurAirports 精簡機場清單（4,490 座，tools/build_airports.py 產生）
 - `assets/aircraft/b738.png`、`a380.png` — 選機預覽圖
+- `tools/shots-v62.mjs — v6.2 驗證（開場/載入/滑跑計時/自動煞車/方向舵滑桿/小地圖）
 - `tools/shots-v61.mjs` — v6.1 驗證（側面方向/俯仰/襟翼檔位/HUD 佈局）
 - `tools/shots-v6.mjs` — v6 橫向驗證（開場選機選地點→載入→737/A380→地圖→直向提示）
 - `tools/shots-v5.mjs` — v5 驗證（地圖→桃園→羽田→搜尋淡水→起飛回歸）
