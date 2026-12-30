@@ -28,9 +28,18 @@
   （RWY 10: 25.069901, 121.540001；RWY 28: 25.069099, 121.566002；2605×60 m，真航向約 092°）。
   跑道標線貼圖為自行以 canvas 繪製。
 
-## 飛機模型
-- 自行程序建模（機身截面環、梯形翼、尾翼、座艙罩、起落架），無外部模型資產。
-  未找到風格與方向都合適的 CC0 小飛機 GLB（查到的是卡通風格），故依任務備案自建。
+## 飛機模型（v6）
+- Boeing 737-800 / Airbus A380 詳細版：3D Model: 旅客機3D図鑑 by 旅そら
+  (https://aviation3d.jp)。授權：免費商用、需 credit、禁止再散布模型檔本身
+  （含修改後模型檔），故遊戲由作者官方站遠端載入、不打包進 repo：
+  https://aviation3d.jp/models/Boeing_737-800.glb 、
+  https://aviation3d.jp/models/Airbus_A380.glb （CORS Access-Control-Allow-Origin: * 已實測），
+  備援為作者 HuggingFace dataset tabisora3d/japan-airliners-3d。
+  塗裝為 RM 自家塗裝（程式上色+色帶/RM 字樣貼花），非航空公司官方塗裝。
+- F-16（Zuujis CC0）/ Cessna 172（e737 CC BY 4.0 via Sketchfab）/ 熱氣球（Mint CC0）
+  候選已驗證、架構預留，之後版本才加入；本版選機只開放 737/A380，不打包其模型檔。
+- 備用小飛機：自行程序建模，僅作模型載入失敗 fallback。
+- 選機預覽圖 assets/aircraft/b738.png、a380.png 為上述模型本機渲染圖。
 
 ## 引擎
 - CesiumJS 1.124（Apache 2.0），CDN 載入，無 Cesium ion token。
