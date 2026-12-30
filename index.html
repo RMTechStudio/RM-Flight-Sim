@@ -46,7 +46,7 @@
 <body>
 <div id="cesiumContainer"></div>
 <div id="topbar">
-  <div id="title"><b>RM 飛行模擬</b><span>技術驗證版 v3 · 建築加強 · 松山機場 RCSS 跑道 10</span></div>
+  <div id="title"><b>RM 飛行模擬</b><span>技術驗證版 v4 · 即時生成建築 · 松山機場 RCSS 跑道 10</span></div>
   <div id="buttons">
     <button class="btn" id="btnView">視角：追尾</button>
     <button class="btn" id="btnNight">夜晚</button>
@@ -55,6 +55,7 @@
   </div>
 </div>
 <div id="loading">地圖載入中…</div>
+<div id="streamStatus" style="position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 118px);background:rgba(10,16,28,.66);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:5px 12px;font-size:11.5px;z-index:10;pointer-events:none;white-space:nowrap">房子即時生成準備中…</div>
 <div id="msg"><b id="msgTitle"></b><p id="msgBody"></p></div>
 <div id="stick"><div id="stickKnob"></div></div>
 <div id="stickLabel">搖桿（往下拉抬頭）</div>
@@ -70,8 +71,8 @@
 <div id="intro"><div id="introCard">
   <h1>從松山機場起飛，飛去看 101</h1>
   <p>右邊油門推到底加速，速度夠了把左邊搖桿往下拉抬頭起飛。起飛後往右轉（南邊）就是信義區和台北 101。電腦：W/S 油門、方向鍵控制。</p>
-  <p style="opacity:.7;font-size:12px">技術驗證版 v3：CesiumJS + 衛星影像 + OSM 建築 18,000 棟（程序立面/陽台/招牌色帶/屋頂水塔鐵皮加蓋、夜晚亮燈），地形暫為平地。不是導航工具。</p>
-  <button id="startBtn">開始飛行</button>
+  <p style="opacity:.7;font-size:12px">技術驗證版 v4：房子即時生成——飛到哪，OSM 建築就串流生成到哪（程序立面/陽台/招牌色帶/屋頂水塔鐵皮加蓋、夜晚亮燈），地形暫為平地。不是導航工具。</p>
+  <button id="startBtn" disabled style="opacity:.55">房子生成中…</button>
 </div></div>
 
 <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
@@ -83,11 +84,12 @@ var DEG=Math.PI/180;
 // RCSS 跑道 10/28：2605 x 60 m，真航向 092.2 度
 var RWY10={lat:25.069901,lon:121.540001}, RWY28={lat:25.069099,lon:121.566002};
 var T101={lat:25.033946,lon:121.564609}; // OSM way 1159328965, height=508
-var ORIGIN={lat:25.0520,lon:121.5550};   // ENU 原點（與 buildings.json 一致）
+var ORIGIN={lat:25.0520,lon:121.5550};   // ENU 原點（v4：跟著飛機 rebase，飛多遠都不浮空）
 var KX=111320*Math.cos(ORIGIN.lat*DEG), KY=110540;
 function toENU(lat,lon,alt){return new Cesium.Cartesian3((lon-ORIGIN.lon)*KX,(lat-ORIGIN.lat)*KY,alt||0);}
-var ORIGIN_CART=Cesium.Cartesian3.fromDegrees(ORIGIN.lon,ORIGIN.lat,0);
-var ENU_FRAME=Cesium.Transforms.eastNorthUpToFixedFrame(ORIGIN_CART);
+function enuToLatLon(p){return {lat:ORIGIN.lat+p.y/KY,lon:ORIGIN.lon+p.x/KX};}
+var ENU_FRAME=Cesium.Transforms.eastNorthUpToFixedFrame(
+  Cesium.Cartesian3.fromDegrees(ORIGIN.lon,ORIGIN.lat,0));
 function enuToCart(p){return Cesium.Matrix4.multiplyByPoint(ENU_FRAME,p,new Cesium.Cartesian3());}
 function enuDirToCart(d){return Cesium.Matrix4.multiplyByPointAsVector(ENU_FRAME,d,new Cesium.Cartesian3());}
 
@@ -464,12 +466,26 @@ function runwayTexture(){
       vertexFormat:Cesium.VertexFormat.POSITION_NORMAL_AND_ST}),
     modelMatrix:ENU_FRAME,asynchronous:false});
   scene.primitives.add(prim);
+  runwayPrimRef=prim;
 })();
 
-// ---- OSM 建築量體（本地快取 JSON，合併成單一 Primitive）----
-var buildingCount=0, cityLightPts=[];
-fetch('data/buildings.json').then(function(r){return r.json();}).then(function(data){
-  var b=new GeoBuilder();
+// ---- OSM 建築即時生成串流（v4）----
+// 跟開放世界賽車同一套邏輯：以飛機為中心切 cell、預抓前方、即時擠出、
+// 離開範圍釋放、快取重飛不重抓。差別只在飛機快（巡航約 68 m/s）看得遠，
+// 所以 cell 放大到 1500m、預抓半徑 2 格（前方 2.25–3.75km = 33–55 秒預警）。
+var CELL_M=1500, CELL_LAT=CELL_M/110540, CELL_LON=CELL_M/111320;
+var OVERPASS_EPS=['https://overpass-api.de/api/interpreter',
+  'https://overpass.openstreetmap.fr/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter'];
+var streamCells=new Map();   // key -> cell state
+var rawCache=new Map();      // key -> items（記憶體 LRU）
+var fetchQueue=[], buildQueue=[];
+var fetchActive=0, buildRunning=false;
+var streamStats={fetches:0,cacheHits:0,idbHits:0,failures:0,fetchMs:[],buildMs:[],
+  buildingsNow:0,vertsNow:0,initialReady:false,initialReadyMs:null};
+var streamStartedAt=performance.now();
   // 台灣常見立面色：米白/淺灰/磚紅/淺黃/灰藍/粉膚/深灰/白；依類型給不同色盤
   var palettes={
     0:[[216,205,188],[188,190,192],[176,116,96],[222,206,168],[158,172,186],[214,188,172],[140,144,150],[232,230,224],[196,178,158],[168,182,176]],
@@ -482,13 +498,19 @@ fetch('data/buildings.json').then(function(r){return r.json();}).then(function(d
   // 屋頂色：深灰/紅瓦/藍鐵皮（台灣特色）/灰綠/棕
   var roofPalette=[[78,80,84],[152,76,58],[64,98,142],[96,108,98],[112,88,70],[140,142,144]];
   function seedOf(x,y){var s=Math.sin(x*12.9898+y*78.233)*43758.5453;return s-Math.floor(s);}
-  data.buildings.forEach(function(item,idx){
+
+function seedOf(x,y){var s=Math.sin(x*12.9898+y*78.233)*43758.5453;return s-Math.floor(s);}
+// 單棟建築生成（v3 立面/屋頂/形體全保留；detail=false 為外圈簡化 LOD）
+function addBuilding(b,item,detail){
+
     var h=item[0], flat=item[1], type=item[2]||0, n=flat.length/2;
     if(n<3) return;
     var pts=[],cx=0,cy=0;
     for(var i=0;i<n;i++){pts.push([flat[i*2],flat[i*2+1]]);cx+=flat[i*2];cy+=flat[i*2+1];}
     cx/=n;cy/=n;
     var seed=seedOf(cx,cy), seed2=seedOf(cy,cx+7);
+    var _a0=0; for(var _i=0;_i<n;_i++){var _p=pts[_i],_q=pts[(_i+1)%n];_a0+=_p[0]*_q[1]-_q[0]*_p[1];}
+    if(!detail&&Math.abs(_a0)/2<100&&h<15) return; // 外圈簡化：小矮房先不生，保天際線
     var pal=palettes[type]||palettes[0];
     var base=pal[Math.floor(seed*pal.length)%pal.length];
     var jitter=0.90+seed2*0.18;
@@ -553,13 +575,13 @@ fetch('data/buildings.json').then(function(r){return r.json();}).then(function(d
     }
     // 形體變化：大 footprint 高樓做裙樓+塔樓/頂層退縮，不要全部直筒
     var stMain=style*1000+h, topPts=pts;
-    if(h>58&&area2>650){
+    if(detail&&h>58&&area2>650){
       var zSplit=h*0.70;
       extrude(pts,0,zSplit,wall,stMain);
       roofAt(pts,zSplit,roof);                 // 退縮露台
       topPts=scaledPts(0.76);
       extrude(topPts,zSplit,h,wall,stMain);
-    }else if(h>34&&area2>1100){
+    }else if(detail&&h>34&&area2>1100){
       extrude(pts,0,12,wall,stMain);           // 裙樓
       roofAt(pts,12,roof);
       topPts=scaledPts(0.80);
@@ -569,7 +591,7 @@ fetch('data/buildings.json').then(function(r){return r.json();}).then(function(d
     }
     roofAt(topPts,h,roof);
     // 女兒牆幾何（中大型建築）：沿屋頂邊緣內縮一圈矮牆，屋頂才有邊
-    if(area2>650&&h>12){ // 只給中大型建築，控制頂點數
+    if(detail&&area2>650&&h>12){ // 女兒牆：只給中大型建築，控制頂點數
       var inset=topPts.map(function(p){
         var dx=cx-p[0],dy=cy-p[1],L=Math.hypot(dx,dy)||1;
         var d=Math.min(0.45,L*0.2);
@@ -593,7 +615,7 @@ fetch('data/buildings.json').then(function(r){return r.json();}).then(function(d
         b.tri([x1,y1,GROUND+h+ph],[x2,y2,GROUND+h+ph],[cx+ox,cy+oy,GROUND+h+ph+0.35],col);
       }
     }
-    if(area2>140&&type!==5){
+    if(detail&&area2>140&&type!==5){
       var px=(seed-0.5)*roofR*0.55, py=(seed2-0.5)*roofR*0.55;
       if((type===0||type===1||type===6)&&h>=9&&h<60&&seed<0.30){
         // 白鐵水塔（台灣屋頂標配）
@@ -616,18 +638,440 @@ fetch('data/buildings.json').then(function(r){return r.json();}).then(function(d
                 [wall[0]*0.96,wall[1]*0.96,wall[2]*0.96],0);
       }
     }
-    buildingCount++;
-    if(idx%12===0) cityLightPts.push([pts[0][0],pts[0][1],GROUND+h+1]);
+  return [pts[0][0],pts[0][1],GROUND+h+1];
+}
+// ---- IndexedDB 快取（localStorage 太小：25 格約 1.5MB+ 會爆 quota）----
+var idbPromise=null;
+function idb(){
+  if(idbPromise) return idbPromise;
+  idbPromise=new Promise(function(res){
+    try{
+      var req=indexedDB.open('rmfs-buildings',1);
+      req.onupgradeneeded=function(){req.result.createObjectStore('cells');};
+      req.onsuccess=function(){res(req.result);};
+      req.onerror=function(){res(null);};
+    }catch(e){res(null);}
   });
-  window.__RMFS__.buildingVerts=b.pos.length/3;
-  addPrimitive(b,ENU_FRAME,false,null,buildingAppearance(buildingMaterial));
-  buildCityLights();
-  window.__RMFS__.buildings=buildingCount;
-}).catch(function(e){console.error('buildings load fail',e);});
+  return idbPromise;
+}
+function idbGet(key){
+  return idb().then(function(db){
+    if(!db) return null;
+    return new Promise(function(res){
+      try{
+        var rq=db.transaction('cells').objectStore('cells').get(key);
+        rq.onsuccess=function(){
+          var v=rq.result;
+          if(v&&Date.now()-v.t<7*864e5) res(v.items); else res(null);
+        };
+        rq.onerror=function(){res(null);};
+      }catch(e){res(null);}
+    });
+  });
+}
+function idbPut(key,items){
+  idb().then(function(db){
+    if(!db) return;
+    try{db.transaction('cells','readwrite').objectStore('cells')
+      .put({t:Date.now(),items:items},key);}catch(e){}
+  });
+}
+// ---- Overpass 抓取：多伺服器 hedged 競速（慢了才叫下一台，不同時打爆）----
+function overpassQuery(bbox){
+  return '[out:json][timeout:25];(way["building"]('+bbox+');'+
+    'relation["building"]('+bbox+'););out geom;';
+}
+var overpassRotate=0;
+function fetchOverpass(bbox){
+  var q=overpassQuery(bbox);
+  // 每格輪替起始伺服器，分散負載（不要全部先打同一台）
+  var rot=overpassRotate++%OVERPASS_EPS.length;
+  var eps=OVERPASS_EPS.slice(rot).concat(OVERPASS_EPS.slice(0,rot));
+  return new Promise(function(resolve,reject){
+    var settled=false,pending=eps.length,ctls=[],errs=[];
+    eps.forEach(function(ep,i){
+      setTimeout(function(){
+        if(settled){pending--;return;}
+        var ctl=new AbortController(); ctls.push(ctl);
+        var to=setTimeout(function(){ctl.abort();},26000);
+        fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q),
+          headers:{'Content-Type':'application/x-www-form-urlencoded',
+                   'Accept':'application/json'},signal:ctl.signal})
+        .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+        .then(function(data){
+          clearTimeout(to);
+          if(settled) return;
+          settled=true;
+          ctls.forEach(function(c){try{c.abort();}catch(e){}});
+          resolve(data);
+        })
+        .catch(function(e){
+          clearTimeout(to); errs.push(e&&e.message||String(e));
+          if(--pending===0&&!settled){
+            settled=true;
+            reject(new Error('Overpass 全部失敗：'+errs.join(' / ')));
+          }
+        });
+      },[0,2500,6000,11000,17000][i]||17000);
+    });
+  });
+}
+// ---- OSM 資料 -> 精簡建築陣列 [height, flatXY(格中心相對公尺), type] ----
+function typeCode(bt){
+  if(['house','detached','terrace','bungalow'].indexOf(bt)>=0)return 1;
+  if(['commercial','office','retail','hotel','supermarket','mall'].indexOf(bt)>=0)return 2;
+  if(['industrial','warehouse','manufacturing','factory'].indexOf(bt)>=0)return 3;
+  if(['school','university','college','hospital','public','government','kindergarten','civic'].indexOf(bt)>=0)return 4;
+  if(['temple','church','cathedral','chapel','mosque','shrine'].indexOf(bt)>=0)return 5;
+  if(['apartments','residential','dormitory','yes'].indexOf(bt)>=0)return 0;
+  return 6;
+}
+function parseHeight(t){
+  var v=t.height||t['building:height'];
+  if(v){var m=String(v).match(/[\d.]+/); if(m)return parseFloat(m[0]);}
+  v=t['building:levels'];
+  if(v){var lv=parseFloat(String(v).split(';')[0]); if(lv>0)return Math.max(3,lv*3.2);}
+  return null;
+}
+function estimateHeight(bt,a,u){
+  var tc=typeCode(bt);
+  if(tc===1)return 6+u*4;
+  if(tc===3)return 8+u*7;
+  if(tc===4)return 12+u*9;
+  if(tc===5)return 9+u*6;
+  if(bt==='retail')return 8+u*8;
+  if(tc===2){if(a<400)return 14+u*14; if(a<1200)return 26+u*26; return 20+u*20;}
+  if(a<150)return 9+u*6;
+  if(a<400)return u>0.85?30+u*12:13+u*5;
+  if(a<900)return u<0.45?15+u*6:34+(u-0.45)*30;
+  if(a<2000)return u<0.30?16+u*10:36+(u-0.30)*22;
+  return 18+u*22;
+}
+function simplifyRing(pts,tol){
+  var ring=pts.slice();
+  if(ring.length>1&&ring[0][0]===ring[ring.length-1][0]&&ring[0][1]===ring[ring.length-1][1])ring.pop();
+  if(ring.length<=4)return ring;
+  function dp(chain){
+    if(chain.length<=2)return chain;
+    var a=chain[0],b=chain[chain.length-1];
+    var dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,dmax=0,imax=0;
+    for(var i=1;i<chain.length-1;i++){
+      var d=Math.abs((chain[i][0]-a[0])*dy-(chain[i][1]-a[1])*dx)/L;
+      if(d>dmax){dmax=d;imax=i;}
+    }
+    if(dmax<=tol)return [a,b];
+    return dp(chain.slice(0,imax+1)).slice(0,-1).concat(dp(chain.slice(imax)));
+  }
+  var far=0,fd=-1;
+  ring.forEach(function(p,i){var d=Math.hypot(p[0]-ring[0][0],p[1]-ring[0][1]);
+    if(d>fd){fd=d;far=i;}});
+  var out=dp(ring.slice(0,far+1)).slice(0,-1).concat(dp(ring.slice(far).concat([ring[0]])));
+  if(out.length>1&&out[0][0]===out[out.length-1][0]&&out[0][1]===out[out.length-1][1])out.pop();
+  var clean=[];
+  out.forEach(function(p){
+    if(!clean.length||Math.hypot(p[0]-clean[clean.length-1][0],
+        p[1]-clean[clean.length-1][1])>=1.2)clean.push(p);});
+  if(clean.length>=4&&Math.hypot(clean[0][0]-clean[clean.length-1][0],
+      clean[0][1]-clean[clean.length-1][1])<1.2)clean.pop();
+  return clean.length>=3?clean:ring;
+}
+function parseCellData(data,cell){
+  var kx=111320*Math.cos(cell.clat*DEG), items=[];
+  function addWay(geom,tags,id){
+    if(!geom||geom.length<4)return;
+    if(id===1159328965)return; // 台北 101 自建量體，不重複生成
+    var bt=tags.building||'yes';
+    if(bt==='roof'||bt==='construction')return;
+    var pts=geom.map(function(p){return [(p.lon-cell.clon)*kx,(p.lat-cell.clat)*KY];});
+    var cx=0,cy=0; pts.forEach(function(p){cx+=p[0];cy+=p[1];});
+    cx/=pts.length; cy/=pts.length;
+    // 建築歸屬重心所在格，避免跨格重複生成
+    if(Math.abs(cx)>CELL_M/2||Math.abs(cy)>CELL_M/2)return;
+    var a2=0;
+    for(var i=0;i<pts.length;i++){var p=pts[i],q=pts[(i+1)%pts.length];
+      a2+=p[0]*q[1]-q[0]*p[1];}
+    var area=Math.abs(a2)/2;
+    if(area<30)return;
+    var h=parseHeight(tags);
+    if(h===null)h=estimateHeight(bt,area,seedOf(cx+cell.ix*7.3,cy+cell.iy*3.1));
+    h=Math.max(3,Math.min(h,300));
+    var simp=simplifyRing(pts,1.1);
+    if(simp.length<3)return;
+    var flat=[];
+    simp.forEach(function(p){flat.push(Math.round(p[0]),Math.round(p[1]));});
+    items.push([Math.round(h*10)/10,flat,typeCode(bt),
+      h*Math.sqrt(area)]); // 第 4 欄分數，超量時砍小矮房
+  }
+  (data.elements||[]).forEach(function(el){
+    if(el.type==='way')addWay(el.geometry,el.tags||{},el.id);
+    else if(el.type==='relation'&&el.members){
+      el.members.forEach(function(m){
+        if(m.geometry&&(!m.role||m.role==='outer'))
+          addWay(m.geometry,Object.assign({},el.tags||{},m.tags||{}),el.id);
+      });
+    }
+  });
+  if(items.length>2200){ // 超密集格（澀谷級）保天際線、砍小矮房，控頂點
+    items.sort(function(a,b){return b[3]-a[3];});
+    items=items.slice(0,2200);
+  }
+  items.forEach(function(it){it.length=3;});
+  return items;
+}
+// ---- cell 管理 ----
+function cellOf(lat,lon){
+  return {ix:Math.floor(lon/CELL_LON),iy:Math.floor(lat/CELL_LAT)};
+}
+function cellKey(ix,iy){return ix+','+iy;}
+function makeCell(ix,iy){
+  var clon=(ix+0.5)*CELL_LON, clat=(iy+0.5)*CELL_LAT;
+  return {ix:ix,iy:iy,key:cellKey(ix,iy),clat:clat,clon:clon,
+    bbox:[iy*CELL_LAT,ix*CELL_LON,(iy+1)*CELL_LAT,(ix+1)*CELL_LON]
+      .map(function(v){return v.toFixed(6);}).join(','),
+    state:'idle',detail:false,prim:null,lights:null,items:null,
+    buildings:0,
+  streamStats:function(){
+    var d=desiredCells(),ready=0,innerReady=0,innerTotal=0;
+    d.list.forEach(function(w){
+      var c=streamCells.get(cellKey(w.ix,w.iy));
+      if(c&&c.state==='ready')ready++;
+      if(w.cheb<=1){innerTotal++; if(c&&c.state==='ready')innerReady++;}
+    });
+    return {ready:ready,total:d.list.length,innerReady:innerReady,
+      innerTotal:innerTotal,cellsLoaded:streamCells.size,
+      buildingsNow:streamStats.buildingsNow,vertsNow:streamStats.vertsNow,
+      fetches:streamStats.fetches,cacheHits:streamStats.cacheHits,
+      idbHits:streamStats.idbHits,failures:streamStats.failures,
+      fetchMs:streamStats.fetchMs.slice(),buildMs:streamStats.buildMs.slice(),
+      initialReady:streamStats.initialReady,
+      initialReadyMs:streamStats.initialReadyMs,
+      queue:fetchQueue.length,fetchActive:fetchActive};
+  },
+  teleportLatLon:teleportLatLon,verts:0,retries:0,retryAt:0,priority:99};
+}
+function desiredCells(){
+  var ll=enuToLatLon(state.pos), c=cellOf(ll.lat,ll.lon);
+  var hdg=state.heading*DEG, hx=Math.sin(hdg), hy=Math.cos(hdg);
+  var out=[];
+  for(var dy=-2;dy<=2;dy++)for(var dx=-2;dx<=2;dx++){
+    var cheb=Math.max(Math.abs(dx),Math.abs(dy));
+    // 優先序：距離近優先，前方格子加分（預抓飛機要去的方向）
+    var ahead=dx*hx+dy*hy;
+    out.push({ix:c.ix+dx,iy:c.iy+dy,cheb:cheb,
+      detail:cheb<=1,priority:cheb*10-ahead*2.2});
+  }
+  return {center:c,list:out};
+}
+function updateStreamStatus(){
+  var el=document.getElementById('streamStatus');
+  var want=desiredCells().list, ready=0, failed=0, total=0;
+  want.forEach(function(w){
+    var cell=streamCells.get(cellKey(w.ix,w.iy));
+    if(cell&&cell.state==='ready')ready++;
+    if(cell&&cell.state==='failed')failed++;
+  });
+  total=want.length;
+  if(failed>0){
+    el.textContent='建築載入失敗，重試中（'+failed+' 格）· 已生成 '+ready+'/'+total+' 格';
+    el.style.borderColor='rgba(248,113,113,.65)';
+  }else if(ready<total){
+    el.textContent='房子即時生成中 '+ready+'/'+total+' 格 · '+
+      streamStats.buildingsNow.toLocaleString()+' 棟';
+    el.style.borderColor='rgba(255,255,255,.16)';
+  }else{
+    el.textContent='房子即時生成 · '+streamStats.buildingsNow.toLocaleString()+
+      ' 棟（飛到哪生到哪）';
+    el.style.borderColor='rgba(255,255,255,.16)';
+  }
+  if(!streamStats.initialReady){
+    var inner=want.filter(function(w){return w.cheb<=1;});
+    var innerReady=inner.every(function(w){
+      var cell=streamCells.get(cellKey(w.ix,w.iy));
+      return cell&&cell.state==='ready';});
+    var waited=performance.now()-streamStartedAt;
+    if(innerReady||waited>60000){
+      streamStats.initialReady=true;
+      streamStats.initialReadyMs=Math.round(waited);
+      var btn=document.getElementById('startBtn');
+      btn.disabled=false; btn.style.opacity='1';
+      btn.textContent=innerReady?'開始飛行':'開始飛行（建築仍在載入）';
+    }
+  }
+}
+function queueCell(cell,detail,priority){
+  cell.priority=Math.min(cell.priority,priority);
+  if(cell.state==='ready'){
+    if(detail&&!cell.detail)queueBuild(cell,true); // 外圈進內圈：升級全細節
+    return;
+  }
+  if(cell.state==='fetching'||cell.state==='building'||cell.state==='queued')return;
+  if(cell.state==='failed'&&performance.now()<cell.retryAt)return;
+  cell.wantDetail=detail;
+  cell.state='queued';
+  fetchQueue.push(cell);
+  fetchQueue.sort(function(a,b){return a.priority-b.priority;});
+  pumpFetch();
+}
+function pumpFetch(){
+  while(fetchActive<3&&fetchQueue.length){
+    var cell=fetchQueue.shift();
+    if(cell.state!=='queued')continue;
+    if(streamCells.get(cell.key)!==cell)continue; // 已被 evict 的孤兒格
+    fetchActive++;
+    loadCell(cell).then(function(){
+      fetchActive--; pumpFetch(); updateStreamStatus();
+    });
+  }
+}
+function loadCell(cell){
+  cell.state='fetching';
+  var t0=performance.now();
+  function done(items,source){
+    cell.items=items;
+    rawCache.set(cell.key,items);
+    while(rawCache.size>48)rawCache.delete(rawCache.keys().next().value);
+    if(source==='net')idbPut(cell.key,items);
+    queueBuild(cell,!!cell.wantDetail);
+  }
+  if(rawCache.has(cell.key)){
+    streamStats.cacheHits++;
+    var items=rawCache.get(cell.key);
+    rawCache.delete(cell.key); rawCache.set(cell.key,items);
+    done(items,'mem');
+    return Promise.resolve();
+  }
+  return idbGet(cell.key).then(function(items){
+    if(items){streamStats.idbHits++; done(items,'idb'); return;}
+    streamStats.fetches++;
+    return fetchOverpass(cell.bbox).then(function(data){
+      streamStats.fetchMs.push(Math.round(performance.now()-t0));
+      done(parseCellData(data,cell),'net');
+    });
+  }).catch(function(e){
+    // 失敗看得見 + 退避重試，不靜默沒房子
+    cell.state='failed'; cell.retries++;
+    streamStats.failures++;
+    cell.retryAt=performance.now()+Math.min(60000,8000*Math.pow(2,cell.retries-1));
+    console.error('cell load fail',cell.key,e.message);
+    updateStreamStatus();
+    setTimeout(function(){
+      if(streamCells.get(cell.key)===cell&&cell.state==='failed'){
+        cell.state='idle'; cell.priority=5; streamTick(true);
+      }
+    },Math.min(60000,8000*Math.pow(2,cell.retries-1))+500);
+  });
+}
+// 分批生成：每片 12ms 用 setTimeout 切，不卡主執行緒、也不受低 FPS 拖累
+function queueBuild(cell,detail){
+  if(cell.buildQueued)return;
+  cell.buildQueued=true;
+  buildQueue.push({cell:cell,detail:detail,idx:0,builder:new GeoBuilder(),
+    lights:[],t0:performance.now()});
+  buildQueue.sort(function(a,b){return a.cell.priority-b.cell.priority;});
+  pumpBuild();
+}
+function pumpBuild(){
+  if(buildRunning)return;
+  buildRunning=true;
+  (function slice(){
+    var job=buildQueue[0];
+    if(!job){buildRunning=false;updateStreamStatus();return;}
+    var cell=job.cell, items=cell.items||[];
+    if(streamCells.get(cell.key)!==cell){buildQueue.shift();
+      cell.buildQueued=false;setTimeout(slice,0);return;}
+    cell.state='building';
+    var sliceStart=performance.now();
+    while(job.idx<items.length&&performance.now()-sliceStart<12){
+      var end=Math.min(items.length,job.idx+60);
+      for(;job.idx<end;job.idx++){
+        var lp=addBuilding(job.builder,items[job.idx],job.detail);
+        if(lp&&job.idx%14===0)job.lights.push(lp);
+      }
+    }
+    if(job.idx<items.length){setTimeout(slice,0);return;}
+    buildQueue.shift();
+    cell.buildQueued=false;
+    // 換上新 Primitive（LOD 升級時舊的移除）
+    if(cell.prim){scene.primitives.remove(cell.prim);
+      streamStats.buildingsNow-=cell.buildings;
+      streamStats.vertsNow-=cell.verts;}
+    if(cell.lights){scene.primitives.remove(cell.lights);cell.lights=null;}
+    cell.buildings=items.length;
+    cell.verts=job.builder.pos.length/3;
+    cell.detail=job.detail;
+    if(items.length){
+      var frame=Cesium.Transforms.eastNorthUpToFixedFrame(
+        Cesium.Cartesian3.fromDegrees(cell.clon,cell.clat,0));
+      cell.prim=addPrimitive(job.builder,frame,false,null,
+        buildingAppearance(buildingMaterial));
+      var lc=new Cesium.PointPrimitiveCollection();
+      var kx=111320*Math.cos(cell.clat*DEG);
+      job.lights.forEach(function(p,i){
+        var lon=cell.clon+p[0]/kx, lat=cell.clat+p[1]/KY;
+        lc.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,p[2]),
+          color:Cesium.Color.fromCssColorString(i%3?'#ffcf96':'#cfe4ff'),
+          pixelSize:2.6,show:typeof nightMode!=='undefined'&&nightMode,
+          disableDepthTestDistance:Number.POSITIVE_INFINITY});
+      });
+      scene.primitives.add(lc);
+      cell.lights=lc;
+    }else cell.prim=null;
+    streamStats.buildingsNow+=cell.buildings;
+    streamStats.vertsNow+=cell.verts;
+    streamStats.buildMs.push(Math.round(performance.now()-job.t0));
+    cell.state='ready'; cell.retries=0;
+    updateStreamStatus();
+    setTimeout(slice,0);
+  })();
+}
+function evictFarCells(center){
+  streamCells.forEach(function(cell,key){
+    var cheb=Math.max(Math.abs(cell.ix-center.ix),Math.abs(cell.iy-center.iy));
+    if(cheb>3&&cell.state!=='fetching'&&cell.state!=='building'){
+      if(cell.prim){scene.primitives.remove(cell.prim);
+        streamStats.buildingsNow-=cell.buildings;
+        streamStats.vertsNow-=cell.verts;}
+      if(cell.lights)scene.primitives.remove(cell.lights);
+      streamCells.delete(key); // 原始資料留在 rawCache/IndexedDB，重飛回來快
+    }
+  });
+}
+var lastStreamCellKey='';
+function streamTick(force){
+  if(!state.pos)return;
+  var d=desiredCells();
+  var ck=cellKey(d.center.ix,d.center.iy);
+  if(!force&&ck===lastStreamCellKey)return;
+  lastStreamCellKey=ck;
+  var wantKeys={};
+  d.list.forEach(function(w){wantKeys[cellKey(w.ix,w.iy)]=true;});
+  // 傳送/飛遠後，舊地區還沒抓的格子直接丟掉，不要浪費 Overpass 額度
+  fetchQueue=fetchQueue.filter(function(cell){
+    if(wantKeys[cell.key])return true;
+    if(cell.state==='queued')cell.state='idle';
+    return false;
+  });
+  buildQueue=buildQueue.filter(function(job){
+    if(wantKeys[job.cell.key])return true;
+    job.cell.buildQueued=false;
+    if(job.cell.state==='building')job.cell.state='idle';
+    return false;
+  });
+  d.list.forEach(function(w){
+    var key=cellKey(w.ix,w.iy);
+    var cell=streamCells.get(key);
+    if(!cell){cell=makeCell(w.ix,w.iy);streamCells.set(key,cell);}
+    queueCell(cell,w.detail,w.priority);
+  });
+  evictFarCells(d.center);
+  updateStreamStatus();
+}
+setInterval(function(){streamTick(false);},1000);
+setInterval(updateStreamStatus,2500);
 
 // ---- 台北 101（自建量體，508m，八節竹節塔身）----
 var t101Pos=toENU(T101.lat,T101.lon,0);
-var runwayMatRef=null;
+var runwayMatRef=null, runwayPrimRef=null, t101PrimRef=null;
 (function build101(){
   var b=new GeoBuilder();
   var glass=[82,142,132], glassDark=[56,104,98], podium=[168,160,146];
@@ -675,7 +1119,7 @@ var runwayMatRef=null;
   var frame=Cesium.Matrix4.multiply(ENU_FRAME,
     Cesium.Matrix4.fromTranslation(new Cesium.Cartesian3(t101Pos.x,t101Pos.y,GROUND)),
     new Cesium.Matrix4());
-  addPrimitive(b,frame,false,null,buildingAppearance(buildingMaterial101));
+  t101PrimRef=addPrimitive(b,frame,false,null,buildingAppearance(buildingMaterial101));
 })();
 // 101 夜間光暈 + 航空障礙燈
 var glowBillboards=scene.primitives.add(new Cesium.BillboardCollection({scene:scene}));
@@ -710,19 +1154,11 @@ var runwayLights=scene.primitives.add(new Cesium.PointPrimitiveCollection());
     });
   }
 })();
-var cityLights=null;
-function buildCityLights(){
-  cityLights=scene.primitives.add(new Cesium.PointPrimitiveCollection());
-  cityLightPts.forEach(function(p,i){
-    cityLights.add({position:enuToCart(new Cesium.Cartesian3(p[0],p[1],p[2])),
-      color:Cesium.Color.fromCssColorString(i%3?'#ffcf96':'#cfe4ff'),
-      pixelSize:2.6,show:false,disableDepthTestDistance:Number.POSITIVE_INFINITY});
-  });
-  if(nightMode) setNightLights(true);
-}
 function setNightLights(on){
   for(var i=0;i<runwayLights.length;i++) runwayLights.get(i).show=on;
-  if(cityLights) for(var j=0;j<cityLights.length;j++) cityLights.get(j).show=on;
+  streamCells.forEach(function(cell){
+    if(cell.lights)for(var j=0;j<cell.lights.length;j++)cell.lights.get(j).show=on;
+  });
   t101Glow.show=on; beacon.show=on;
 }
 
@@ -851,12 +1287,15 @@ var propPrim=addPrimitive(propBuilder,Cesium.Matrix4.IDENTITY,true);
 // ---- 飛行狀態與物理（街機）----
 var state={};
 function resetToRunway(){
+  if(Math.hypot(t101Pos.x,t101Pos.y)>60000&&typeof setOrigin==='function')
+    setOrigin(25.0520,121.5550,false);
   var start=new Cesium.Cartesian3(
     RWY_A.x+Math.cos(RWY_HDG*DEG)*0+Math.sin(RWY_HDG*DEG)*180,
     RWY_A.y+Math.cos(RWY_HDG*DEG)*180,GROUND+1.55*PLANE_SCALE);
   state={pos:start,heading:RWY_HDG,pitch:0,roll:0,speed:0,throttle:0,
     stickX:0,stickY:0,onGround:true,crashed:false,vspeed:0};
   updateThrottleUI(); hideMsg();
+  if(typeof streamTick==='function')streamTick(true);
 }
 var keys={};
 function stepPhysics(dt){
@@ -1003,6 +1442,71 @@ function updatePlaneAndCamera(dt){
     orientation:{direction:enuDirToCart(lookDir),up:enuDirToCart(upVec)}});
 }
 
+
+// ---- 原點 rebase：飛遠了把 ENU 原點搬到飛機附近（地球曲率不浮空）----
+function refreshStaticPositions(){
+  RWY_A=toENU(RWY10.lat,RWY10.lon,0); RWY_B=toENU(RWY28.lat,RWY28.lon,0);
+  t101Pos=toENU(T101.lat,T101.lon,0);
+  var nearTaipei=Math.hypot(t101Pos.x,t101Pos.y)<60000;
+  if(runwayPrimRef){
+    // 跑道幾何以初始原點 ENU 建模；原點還在台北附近時用平移矩陣修正，太遠就藏起來
+    runwayPrimRef.show=nearTaipei;
+    if(nearTaipei){
+      var initOrigin={lat:25.0520,lon:121.5550};
+      var dx=(initOrigin.lon-ORIGIN.lon)*KX, dy=(initOrigin.lat-ORIGIN.lat)*KY;
+      runwayPrimRef.modelMatrix=Cesium.Matrix4.multiply(ENU_FRAME,
+        Cesium.Matrix4.fromTranslation(new Cesium.Cartesian3(dx,dy,0)),
+        new Cesium.Matrix4());
+    }
+  }
+  if(t101PrimRef){
+    t101PrimRef.show=nearTaipei;
+    if(nearTaipei)t101PrimRef.modelMatrix=Cesium.Matrix4.multiply(ENU_FRAME,
+      Cesium.Matrix4.fromTranslation(new Cesium.Cartesian3(t101Pos.x,t101Pos.y,GROUND)),
+      new Cesium.Matrix4());
+  }
+  t101Glow.show=nearTaipei&&nightMode; beacon.show=nearTaipei&&nightMode;
+  if(nearTaipei){
+    t101Glow.position=enuToCart(new Cesium.Cartesian3(t101Pos.x,t101Pos.y,GROUND+300));
+    beacon.position=enuToCart(new Cesium.Cartesian3(t101Pos.x,t101Pos.y,GROUND+508));
+  }
+  // 跑道邊燈位置重算
+  var dir=new Cesium.Cartesian3(RWY_B.x-RWY_A.x,RWY_B.y-RWY_A.y,0);
+  Cesium.Cartesian3.normalize(dir,dir);
+  var side=new Cesium.Cartesian3(dir.y,-dir.x,0), li=0;
+  for(var d=0;d<=RWY_LEN;d+=60){
+    [-33,33].forEach(function(off){
+      if(li<runwayLights.length){
+        runwayLights.get(li).position=enuToCart(new Cesium.Cartesian3(
+          RWY_A.x+dir.x*d+side.x*off,RWY_A.y+dir.y*d+side.y*off,GROUND+1.2));
+        runwayLights.get(li).show=nearTaipei&&nightMode;
+      }
+      li++;
+    });
+  }
+}
+function setOrigin(lat,lon,keepPlane){
+  var planeLL=keepPlane&&state.pos?enuToLatLon(state.pos):null;
+  var planeAlt=keepPlane&&state.pos?state.pos.z:0;
+  ORIGIN={lat:lat,lon:lon};
+  KX=111320*Math.cos(lat*DEG);
+  ENU_FRAME=Cesium.Transforms.eastNorthUpToFixedFrame(
+    Cesium.Cartesian3.fromDegrees(lon,lat,0));
+  refreshStaticPositions();
+  if(planeLL)state.pos=toENU(planeLL.lat,planeLL.lon,planeAlt);
+  camPos=null;
+  lastStreamCellKey='';
+}
+function teleportLatLon(lat,lon,alt,heading,speed){
+  setOrigin(lat,lon,false);
+  state.pos=new Cesium.Cartesian3(0,0,GROUND+alt);
+  state.heading=heading; state.pitch=0; state.roll=0;
+  state.speed=speed||55; state.throttle=0.7;
+  state.onGround=false; state.crashed=false;
+  state.stickX=0; state.stickY=0; camPos=null;
+  updateThrottleUI(); hideMsg(); streamTick(true);
+}
+
 // ---- 日/夜 ----
 var nightMode=false;
 function setNight(on){
@@ -1114,11 +1618,16 @@ function loop(now){
   fpsCount++; fpsTime+=dt;
   if(fpsTime>=0.5){fps=Math.round(fpsCount/fpsTime);fpsCount=0;fpsTime=0;
     document.getElementById('hFps').textContent=fps;}
+  if(Math.abs(state.pos.x)>25000||Math.abs(state.pos.y)>25000){
+    var _ll=enuToLatLon(state.pos); setOrigin(_ll.lat,_ll.lon,true);
+  }
+  streamTick(false);
   // 物理子步進
   var steps=Math.max(1,Math.min(32,Math.round(dt/0.016)));
   for(var i=0;i<steps;i++) stepPhysics(dt/steps);
   updateThrottleUI();
   updatePlaneAndCamera(dt);
+  window.__RMFS__.buildings=streamStats.buildingsNow;
   document.getElementById('hSpeed').textContent=Math.round(state.speed*3.6);
   document.getElementById('hAlt').textContent=Math.max(0,Math.round(state.pos.z-GROUND));
   document.getElementById('hHdg').textContent=String(Math.round(state.heading)%360).padStart(3,'0');
@@ -1142,6 +1651,24 @@ window.__RMFS__={
   loadMs:function(){return tilesReadyAt?Math.round(tilesReadyAt-startedAt):null;},
   fps:function(){return fps;},
   buildings:0,
+  streamStats:function(){
+    var d=desiredCells(),ready=0,innerReady=0,innerTotal=0;
+    d.list.forEach(function(w){
+      var c=streamCells.get(cellKey(w.ix,w.iy));
+      if(c&&c.state==='ready')ready++;
+      if(w.cheb<=1){innerTotal++; if(c&&c.state==='ready')innerReady++;}
+    });
+    return {ready:ready,total:d.list.length,innerReady:innerReady,
+      innerTotal:innerTotal,cellsLoaded:streamCells.size,
+      buildingsNow:streamStats.buildingsNow,vertsNow:streamStats.vertsNow,
+      fetches:streamStats.fetches,cacheHits:streamStats.cacheHits,
+      idbHits:streamStats.idbHits,failures:streamStats.failures,
+      fetchMs:streamStats.fetchMs.slice(),buildMs:streamStats.buildMs.slice(),
+      initialReady:streamStats.initialReady,
+      initialReadyMs:streamStats.initialReadyMs,
+      queue:fetchQueue.length,fetchActive:fetchActive};
+  },
+  teleportLatLon:teleportLatLon,
   state:function(){return {speed:state.speed,alt:state.pos.z-GROUND,heading:state.heading,
     pitch:state.pitch,roll:state.roll,onGround:state.onGround,crashed:state.crashed,
     throttle:state.throttle,x:state.pos.x,y:state.pos.y};},
@@ -1154,6 +1681,11 @@ window.__RMFS__={
   hideIntro:function(){document.getElementById('intro').style.display='none';},
   teleport:function(name){
     if(name==='runway'){resetToRunway();}
+    else if(['climb','citylow','streetlow','t101'].indexOf(name)>=0&&
+            Math.hypot(t101Pos.x,t101Pos.y)>60000){
+      setOrigin(25.0520,121.5550,false);
+      window.__RMFS__.teleport(name); return;
+    }
     else if(name==='climb'){ // 起飛爬升、已轉向市區
       state.pos=new Cesium.Cartesian3(t101Pos.x-2600,t101Pos.y+1500,GROUND+330);
       state.heading=118;state.pitch=4;state.roll=-8;state.speed=62;state.throttle=0.85;
@@ -1166,6 +1698,10 @@ window.__RMFS__={
       state.pos=new Cesium.Cartesian3(t101Pos.x-760,t101Pos.y+330,GROUND+72);
       state.heading=112;state.pitch=-3;state.roll=0;state.speed=34;state.throttle=0.45;
       state.onGround=false;state.crashed=false;
+    }else if(name==='kaohsiung'){ // 高雄（預打包範圍外，證明即時生成）
+      teleportLatLon(22.6450,120.3020,320,180,55); return;
+    }else if(name==='tokyo'){ // 東京上空
+      teleportLatLon(35.6950,139.7670,380,180,60); return;
     }else if(name==='t101'){ // 飛近 101
       state.pos=new Cesium.Cartesian3(t101Pos.x-1150,t101Pos.y+420,GROUND+390);
       state.heading=104;state.pitch=0;state.roll=6;state.speed=55;state.throttle=0.7;

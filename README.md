@@ -1,5 +1,11 @@
-# RM 飛行模擬 — 技術驗證版 v3（建築加強）
+# RM 飛行模擬 — 技術驗證版 v4（即時生成建築）
 
+v4 房子即時生成串流：跟開放世界賽車同一套 cell 串流邏輯，飛到哪房子生到哪，
+不再預打包（data/buildings.json 已退場、程式不再讀它）。1500m cell、3×3 全細節 +
+外圈簡化 LOD、預抓前方 2 格（巡航約 68 m/s = 33–55 秒預警）、Overpass 多伺服器
+hedged 競速 + 退避重試（失敗顯示「建築載入失敗，重試中」，不靜默沒房子）、
+IndexedDB 快取 7 天（重飛回來不重抓）、分批生成不卡主執行緒、ENU 原點跟著飛機
+rebase（飛多遠不浮空）。起飛前等跑道周圍 3×3 格房子就緒才放行。
 v3 建築加強：保留棟數 9,000 → 18,000（Douglas-Peucker 簡化壓頂點，密度翻倍）、
 白天降霧 + 降低環境光 + 飽和加強（不再洗白）、地面接觸 fake AO（真陰影太貴不開）、
 台灣屋頂元素（白鐵水塔、鐵皮加蓋小屋、冷卻水塔、機房、女兒牆幾何，依類型/種子分配）、
@@ -8,7 +14,7 @@ v3 建築加強：保留棟數 9,000 → 18,000（Douglas-Peucker 簡化壓頂�
 仍是合併單一 Primitive 批次渲染。
 
 驗證 CesiumJS 路線能不能做出 GeoFS 式網頁飛行：松山機場跑道 10 起飛，飛去看台北 101。
-單頁靜態站（`index.html` + `data/buildings.json`），手機優先，繁體中文 UI。
+單頁靜態站（只有 `index.html`），手機優先，繁體中文 UI。
 
 ## 操作
 - 手機：右側油門滑桿推到底加速，左側搖桿往下拉抬頭起飛，左右傾斜轉彎。
@@ -26,17 +32,17 @@ python3 -m http.server 8931 --directory ~/workspace/rm-flight-sim
 - 地形是 ellipsoid 平地（台北盆地約海拔 6 m 處理），沒有山。正式版地形方案：
   Mapterhorn / AWS Terrain Tiles（Terrarium 格式）自建 quantized-mesh 或 heightmap 轉換，
   或申請 Cesium ion 免費 token 用 Cesium World Terrain（需 Chang 註冊，驗證版不做）。
-- 建築只有松山—信義一帶 18,000 棟 OSM 量體（窗格為程序生成、非真照片貼圖；
-  無高度資料者依類型/footprint 估計），飛出範圍就只有衛星圖。
-  正式版要做 cell 串流（沿用開放世界賽車經驗）或 Cesium OSM Buildings（需 ion 免費 token，要註冊）。
+- 建築即時串流生成（OSM 量體，窗格程序生成、非真照片貼圖；無高度資料者依
+  類型/footprint 估計）。Overpass 免費伺服器有限流：飛太快進入未預抓區、或伺服器
+  忙碌時房子會晚到，畫面會顯示載入/失敗狀態並自動重試。超密集格每格上限 2,200 棟。
+  101 為自建量體（508m），其餘地標由即時資料生成。
 - 高解析影像 Esri 授權正式上線前要確認（見 CREDITS.md）；EOX 開放授權版只有 10 m/px，低空糊。
 - 飛行物理是街機版（升力/失速簡化），一架飛機、一個機場、無天氣、無多人、無導航儀表。
 - 建築碰撞只做了台北 101 圓柱判定，其餘建築可穿模。
 
 ## 檔案
 - `index.html` — 全部邏輯（Cesium 場景、物理、UI）
-- `data/buildings.json` — OSM 建築快取（約 1.3 MB）
-- `tools/build_buildings.py` — 建築資料產生腳本
-- `tools/shots.mjs` — headless 手機尺寸截圖驗證腳本
+- `data/buildings.json` — v3 預打包建築（v4 已退場，程式不再讀；保留供 v3 部署）
+- `tools/shots-v4.mjs` — v4 即時生成驗證（松山→高雄→回台北快取）
 - `screenshots/` — 驗證截圖
 - `CREDITS.md` — 來源與授權
