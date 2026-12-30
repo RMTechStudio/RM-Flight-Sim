@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>RM 飛行模擬 v6.4 — 真飛機模型</title>
+<title>RM 飛行模擬 v6.5 — 真飛機模型</title>
 <link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Widgets/widgets.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
@@ -439,13 +439,151 @@
     #runwaySvg{height:92px}
   }
   #miniMapInner.darkTiles .leaflet-tile-pane{filter:invert(88%) hue-rotate(185deg) saturate(.35) brightness(.82) contrast(.95)}
+
+  /* 選機/選塗裝 3D 預覽 */
+  .previewSlot{margin-top:10px}
+  .liveryPreview{position:relative;height:168px;border:1px solid rgba(255,255,255,.20);
+    border-radius:4px;overflow:hidden;touch-action:none;cursor:grab;
+    background:radial-gradient(90% 130% at 50% 118%,rgba(240,168,50,.20),transparent 55%),
+      linear-gradient(180deg,#0a1830 0%,#0d2242 52%,#081426 100%);
+    clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+  .liveryPreview:active{cursor:grabbing}
+  .liveryPreview.previewHidden{display:none}
+  #liveryPreviewStage{position:absolute;inset:0}
+  #liveryPreviewStage canvas{display:block}
+  #liveryPreviewLabel{position:absolute;left:12px;top:9px;z-index:3;font-size:12px;
+    letter-spacing:.14em;font-weight:700;color:rgba(255,255,255,.92);
+    text-shadow:0 1px 4px rgba(0,0,0,.7);pointer-events:none}
+  #liveryPreviewHint{position:absolute;right:12px;bottom:8px;z-index:3;font-size:10.5px;
+    letter-spacing:.22em;color:rgba(255,255,255,.62);pointer-events:none;
+    text-shadow:0 1px 4px rgba(0,0,0,.7)}
+  #liveryPreviewLoading{position:absolute;inset:0;z-index:4;display:none;
+    align-items:center;justify-content:center;font-size:12.5px;letter-spacing:.24em;
+    color:rgba(255,255,255,.85);background:rgba(5,10,20,.35);pointer-events:none}
+  #aircraftPreviewSlot .liveryPreview{height:196px}
+  @media (orientation:landscape) and (max-height:500px){
+    .previewSlot{margin-top:7px}
+    .liveryPreview{height:90px}
+    #aircraftPreviewSlot .liveryPreview{height:116px}
+    #aircraftGrid .aircraftCard img{height:60px}
+    #aircraftGrid .aircraftCard{padding:8px}
+    #setupPresets{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:4px}
+    #setupPresets::-webkit-scrollbar{display:none}
+    .setupPreset{flex:0 0 auto}
+    #setupDestLabel{margin-top:4px;min-height:13px}
+    #setupAircraft .aircraftCard{height:68px}
+    #setupAircraft .aircraftCard b{bottom:26px;font-size:16px}
+    #setupAircraft .aircraftCard span:nth-child(3){bottom:9px}
+    #setupAircraft .aircraftCard span:nth-child(4){display:none}
+    #setupCredits{display:none}
+    .setupHead{margin-bottom:3px}
+    #setupCard h1{font-size:20px}
+    .setupBottom{margin-top:6px}
+  }
+  @media (orientation:portrait){
+    .liveryPreview{height:214px}
+    #aircraftPreviewSlot .liveryPreview{height:214px}
+  }
+
+  /* 塗裝收進選飛機卡片：選中卡展開（塗裝按鈕+3D預覽在卡內），未選收窄，
+     總高度收緊，844x390 一屏出發地/開始飛行不被卡到 */
+  #setupAircraft,#aircraftGrid{display:flex;gap:10px}
+  .aircraftCard{flex:1 1 0;min-width:0;display:flex;transition:flex .45s ease}
+  .aircraftCard.expanded{flex:2.1 1 0}
+  .cardMain{position:relative;flex:1 1 auto;min-width:0;overflow:hidden}
+  .cardExpand{display:none}
+  .aircraftCard.expanded .cardExpand{display:flex;flex-direction:column;gap:6px;
+    flex:1.55 1 0;min-width:0;padding:9px 10px 10px 4px}
+  .aircraftCard.expanded .cardMain{flex:.85 1 0}
+  .cardExpand .liveryRow{gap:5px}
+  .cardExpand .liveryLabel{flex-basis:100%;letter-spacing:.3em;position:static}
+  .cardExpand .liveryBtn{padding:4px 10px;font-size:11.5px}
+  .cardExpand .previewSlot{margin-top:0;flex:1 1 auto;min-height:0}
+  .cardExpand .liveryPreview{height:100%;min-height:96px}
+  .cardSwitchBtn{align-self:flex-end;border:0;background:#f0a832;color:#171106;
+    font-weight:800;font-size:12.5px;letter-spacing:.1em;padding:7px 16px;cursor:pointer;
+    clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+  .aircraftCard.selected .cardSwitchBtn{display:none}
+  /* 開場卡：圖片鋪滿 cardMain，文字壓圖（沿用原設計） */
+  #setupAircraft .aircraftCard{height:216px;padding:0}
+  #setupAircraft .cardMain img{position:absolute;inset:0;width:100%;height:100%}
+  #setupAircraft .aircraftCard::after{display:none}
+  #setupAircraft .cardMain::after{content:'';position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(4,8,16,.05) 40%,rgba(4,8,16,.88) 100%)}
+  #setupAircraft .aircraftCard.expanded{background:linear-gradient(135deg,#0d1c33,#0a1626 60%)}
+  #setupAircraft .aircraftCard:not(.expanded) .cardMain{flex:1 1 auto}
+  #setupAircraft .aircraftCard.expanded em{display:none}
+  #setupAircraft .aircraftCard.expanded span:nth-child(4){display:none}
+  #setupAircraft .aircraftCard.expanded span:nth-child(3){bottom:12px;font-size:10px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 20px)}
+  #setupAircraft .aircraftCard.expanded b{bottom:30px;font-size:16px;white-space:nowrap}
+  /* 飛行中選機卡 */
+  #aircraftGrid .aircraftCard{height:238px;padding:0;overflow:hidden;border-radius:4px;
+    background:linear-gradient(135deg,#0d1c33,#0a1626 60%);
+    clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+  #aircraftGrid .aircraftCard.selected{border-color:#f0a832;box-shadow:inset 0 0 0 2px #f0a832}
+  #aircraftGrid .cardMain{padding:10px}
+  #aircraftGrid .cardMain img{height:104px}
+  #aircraftGrid .aircraftCard.expanded .cardMain img{height:118px}
+  @media (orientation:landscape) and (max-height:500px){
+    #setupAircraft .aircraftCard{height:212px}
+    #setupAircraft .aircraftCard b{bottom:30px;font-size:16px}
+    #setupAircraft .aircraftCard span:nth-child(3){bottom:15px}
+    #setupAircraft .aircraftCard span:nth-child(4){display:block;bottom:4px;font-size:10px}
+    #aircraftGrid .aircraftCard{height:224px}
+    #aircraftGrid .cardMain img{height:72px}
+    #aircraftGrid .aircraftCard.expanded .cardMain img{height:86px}
+    .cardExpand .liveryPreview{min-height:84px}
+  }
+  @media (orientation:portrait){
+    #setupAircraft,#aircraftGrid{flex-direction:column}
+    #setupAircraft .aircraftCard{height:104px;flex:none}
+    #setupAircraft .aircraftCard.expanded{height:auto;flex-direction:column}
+    #setupAircraft .aircraftCard.expanded .cardMain{flex:none;height:118px}
+    #setupAircraft .aircraftCard.expanded .cardExpand{padding:10px}
+    #aircraftGrid .aircraftCard{height:auto;flex:none}
+    #aircraftGrid .aircraftCard.expanded{flex-direction:column}
+    .cardExpand .liveryPreview{height:204px}
+  }
+
+  /* v6.5 設定列（進場模式/引擎）+ 冷艙啟動面板 */
+  .setupOptRow{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;margin-top:5px}
+  .setupOptLabel{font-size:10.5px;letter-spacing:.18em;color:rgba(255,255,255,.55);margin-right:2px}
+  .setupOpt{padding:3px 7px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;
+    color:rgba(255,255,255,.66);font-size:12px;letter-spacing:.05em;cursor:pointer;white-space:nowrap}
+  .setupOpt.selected{border-bottom-color:#f0a832;color:#fff;font-weight:700}
+  .setupOpt:disabled{opacity:.32;cursor:default}
+  #enginePanel{position:absolute;left:50%;transform:translateX(-50%);
+    bottom:calc(env(safe-area-inset-bottom) + 118px);z-index:12;display:none;
+    background:rgba(8,13,24,.78);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.2);
+    border-radius:14px;padding:10px 14px;min-width:300px;max-width:92vw;text-align:center}
+  #enginePanel.open{display:block}
+  #enginePanel h3{margin:0 0 6px;font-size:12.5px;letter-spacing:.22em;color:#f5c169;font-weight:700}
+  #engineReadout{font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.65;
+    color:rgba(255,255,255,.92);white-space:pre-wrap}
+  #engineBtns{display:flex;gap:6px;justify-content:center;margin-top:8px;flex-wrap:wrap}
+  .engBtn{padding:8px 12px;border:1px solid rgba(240,168,50,.7);border-radius:9px;
+    background:rgba(240,168,50,.16);color:#ffd98a;font-size:12.5px;font-weight:700;cursor:pointer}
+  .engBtn:disabled{opacity:.35;cursor:default;border-color:rgba(255,255,255,.25);color:#fff;background:transparent}
+  .engBtn.done{border-color:rgba(74,222,128,.8);color:#86efac;background:rgba(34,197,94,.16)}
+  #btnReverse.on{background:rgba(185,28,28,.65)!important;border-color:rgba(248,113,113,.85)!important}
+  @media (orientation:landscape) and (max-height:500px){
+    #setupAircraft .aircraftCard{height:188px}
+    #enginePanel{bottom:calc(env(safe-area-inset-bottom) + 104px);padding:8px 12px}
+  }
+  /* 塗裝進卡片後總高度收緊（含 v6.5 設定列）：844x390 一屏完整 */
+  @media (orientation:landscape) and (max-height:500px){
+    #setupAircraft .aircraftCard{height:166px}
+    .cardExpand .liveryPreview{min-height:72px}
+    .setupBottom{margin-top:4px}
+  }
 </style>
 </head>
 <body>
 <div id="cesiumContainer"></div>
 <canvas id="hudCanvas"></canvas>
 <div id="topbar">
-  <div id="title"><b>RM 飛行模擬</b><span>技術驗證版 v6.4 · 真飛機模型 · 全球傳送</span></div>
+  <div id="title"><b>RM 飛行模擬</b><span>技術驗證版 v6.5 · 真飛機模型 · 全球傳送</span></div>
   <div id="rightIcons">
     <button class="iconBtn" id="btnView" aria-label="切換視角"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3l2-2.5h8L18 8h3v10H3z"/><circle cx="12" cy="13" r="3.4"/></svg><small id="viewLabel">追尾</small></button>
     <button class="iconBtn" id="btnMenu" aria-label="選單"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="4.4" height="4.4" rx="1.2"/><rect x="9.8" y="4" width="4.4" height="4.4" rx="1.2"/><rect x="15.6" y="4" width="4.4" height="4.4" rx="1.2"/><rect x="4" y="9.8" width="4.4" height="4.4" rx="1.2"/><rect x="9.8" y="9.8" width="4.4" height="4.4" rx="1.2"/><rect x="15.6" y="9.8" width="4.4" height="4.4" rx="1.2"/><rect x="4" y="15.6" width="4.4" height="4.4" rx="1.2"/><rect x="9.8" y="15.6" width="4.4" height="4.4" rx="1.2"/><rect x="15.6" y="15.6" width="4.4" height="4.4" rx="1.2"/></svg><small>選單</small></button>
@@ -458,6 +596,7 @@
     <button class="btn" id="btnImagery">影像：高解析</button>
     <button class="btn" id="btnMute">音效：開</button>
     <button class="btn on" id="btnHud">HUD 儀表：開</button>
+    <button class="btn on" id="btnPfd">PFD/ND 儀表：開</button>
     <button class="btn" id="btnOrbitReturn">環繞回正：關</button>
     <button class="btn on" id="btnMiniMap">小地圖：開</button>
     <button class="btn" id="btnMiniNorth">地圖朝向：北朝上</button>
@@ -485,10 +624,12 @@
     <button class="ctlBtn" id="btnFlap" aria-label="襟翼檔位"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5c5-2.6 10.5-3.4 15-2.2l-1.2 3.2H6z"/><path d="M16.8 12.6l3.7 4.4-2.2 1.2-3-3.4z"/></svg><small id="flapBadge">0</small></button>
     <button class="ctlBtn on" id="btnGear" aria-label="起落架"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M7 6.5h10"/><circle cx="12" cy="16.5" r="4.2"/><circle cx="12" cy="16.5" r="1.3" fill="currentColor" stroke="none"/></svg><small id="gearState">放下</small></button>
     <button class="ctlBtn" id="btnBrake" aria-label="自動煞車檔位（點開選檔，長按手動煞車）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6"/><path d="M12 4.5v3M12 16.5v3M4.5 12h3M16.5 12h3"/></svg><small id="brakeBadge">OFF</small></button>
+    <button class="ctlBtn" id="btnReverse" aria-label="反推力（觸地後拉，R 鍵）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M4 12h11M4 17h9"/><path d="M17 5l4 7-4 7"/></svg><small id="revBadge">反推</small></button>
   </div>
 </div>
 <div id="flapPanel" role="group" aria-label="襟翼檔位"></div>
 <div id="brakePanel" role="group" aria-label="自動煞車檔位"></div>
+<div id="enginePanel"><h3>冷艙啟動 COLD &amp; DARK</h3><div id="engineReadout"></div><div id="engineBtns"></div></div>
 <div id="rudderLabel">方向舵（左右拉）</div>
 <div id="rudderSlider" role="slider" aria-label="方向舵滑桿" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0">
   <span class="rudArrow rudL"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 4l-8 8 8 8z"/></svg></span>
@@ -499,7 +640,6 @@
 <div id="aircraftOverlay"><div class="sheet">
   <div class="sheetHead"><div><h2>選擇飛機</h2><p>真機型模型 · 每架速度、轉彎與失速都不同</p></div><button class="btn" id="aircraftClose">關閉</button></div>
   <div id="aircraftGrid"></div>
-  <div id="aircraftLivery" class="liveryRow"></div>
   <p class="sheetFoot" id="aircraftCredits"></p>
 </div></div>
 <div id="settingsOverlay"><div class="sheet">
@@ -509,7 +649,7 @@
   <p class="sheetFoot">鍵盤：W/S 油門、方向鍵俯仰滾轉、Q/E 方向舵、F 襟翼、G 起落架、B 手動煞車（自動煞車點煞車圖示選檔）、P 選機、M 全球地圖。</p>
 </div></div>
 <div id="aboutOverlay"><div class="sheet">
-  <div class="sheetHead"><div><h2>關於／授權</h2><p>RM 飛行模擬 v6.4 · 資料來源與授權全文</p></div><button class="btn" id="aboutClose">關閉</button></div>
+  <div class="sheetHead"><div><h2>關於／授權</h2><p>RM 飛行模擬 v6.5 · 資料來源與授權全文</p></div><button class="btn" id="aboutClose">關閉</button></div>
   <div id="aboutBody"></div>
 </div></div>
 <div id="credit"></div>
@@ -531,7 +671,12 @@
   </div>
   <div class="menuLabel menuLabelRow"><span>SELECT AIRCRAFT</span><span>DEPARTURE</span></div>
   <div id="setupAircraft"></div>
-  <div id="setupLivery" class="liveryRow"></div>
+  <div id="previewHolder" style="display:none"><div id="liveryPreview" class="liveryPreview">
+    <div id="liveryPreviewStage"></div>
+    <div id="liveryPreviewLabel"></div>
+    <div id="liveryPreviewHint">拖曳旋轉</div>
+    <div id="liveryPreviewLoading">模型載入中…</div>
+  </div></div>
   <div class="setupBottom">
     <div class="setupDestCol">
       <div id="setupPresets"></div>
@@ -541,6 +686,14 @@
       </div>
       <div id="setupResults"></div>
       <p id="setupDestLabel"></p>
+      <div class="setupOptRow" id="setupModeRow"><span class="setupOptLabel">模式</span>
+        <button class="setupOpt selected" data-mode="runway">跑道起飛</button>
+        <button class="setupOpt" data-mode="near">近距離 3nm</button>
+        <button class="setupOpt" data-mode="far">遠距離 10nm</button>
+        <span class="setupOptLabel" style="margin-left:8px">引擎</span>
+        <button class="setupOpt selected" data-engine="on">已啟動</button>
+        <button class="setupOpt" data-engine="cold">冷艙</button>
+      </div>
     </div>
     <button id="setupStart">開始飛行</button>
   </div>
@@ -1511,7 +1664,7 @@ function hideLoading(){
   intro.classList.add('fading');
   setTimeout(function(){intro.style.display='none';},700);
 }
-function enterFlight(){hideLoading();mapPaused=false;camPos=null;ensureAudio();}
+function enterFlight(){hideLoading();mapPaused=false;camPos=null;ensureAudio();updateEnginePanel();}
 function updateStreamStatus(){
   var el=document.getElementById('streamStatus');
   var want=desiredCells().list, ready=0, failed=0, total=0;
@@ -2076,17 +2229,10 @@ function resetToRunway(){
     teleportToAirport(spawnInfo.airport);return;
   }
   if(typeof spawnInfo!=='undefined'&&spawnInfo&&spawnInfo.type==='airport'&&
-     typeof teleportToAirport==='function'&&loadState.entered){
-    // 重置回目前機場跑道（不重跑載入畫面，生成物都還在）
-    var a=spawnInfo.airport,rwy=spawnInfo.rwy;
-    setOrigin(a.lat,a.lon,false);
-    var thr=toENU(rwy.leLat,rwy.leLon,0),hdg=rwy.hdg*DEG;
-    state={pos:new Cesium.Cartesian3(thr.x+Math.sin(hdg)*180,
-        thr.y+Math.cos(hdg)*180,GROUND+aircraftGroundOffset()),
-      heading:rwy.hdg,pitch:0,roll:0,speed:0,throttle:0,stickX:0,stickY:0,
-      onGround:true,crashed:false,vspeed:0,gamma:0};
-    syncAttitudeFromEuler(true);state.vel={x:0,y:0,z:0};
-    camPos=null;resetControlState();updateThrottleUI();hideMsg();streamTick(true);
+     typeof spawnAtAirport==='function'&&loadState.entered){
+    // 重置回目前機場/模式（不重跑載入畫面，生成物都還在；進場模式直接重飛進場）
+    spawnAtAirport(spawnInfo.airport,spawnInfo.rwy,spawnInfo.mode||'runway');
+    streamTick(true);
     return;
   }
   if(Math.hypot(t101Pos.x,t101Pos.y)>60000&&typeof setOrigin==='function')
@@ -2128,6 +2274,10 @@ function finishStep(){
           gearUp?'機腹著地。按「重置跑道」再試一次':'下降太快或姿勢太歪。按「重置跑道」再試一次',0);
       }else{
         state.pos.z=floorZ;state.onGround=true;
+        state.touchdownVsFpm=Math.round(vz*196.85);
+        state.touchdownAt=performance.now();
+        state.derotating=state.pitch>1.5; // 主輪先觸地，機鼻之後慢慢放下
+        state.reverse=0;state.reverseTarget=0;state.reversePrompted=false;
         state.roll=0;state.pitch=Math.max(0,Math.min(a.id==='a380'?10:14,state.pitch));
         state.gamma=0;state.vspeed=0;state.stallLevel=0;
         state.speed=Math.hypot(state.vel.x,state.vel.y);
@@ -2154,6 +2304,7 @@ function stepPhysics(dt){
   var a=currentAircraft();
   if(keys['KeyW']||keys['ShiftLeft']) state.throttle=Math.min(1,state.throttle+dt*0.55);
   if(keys['KeyS']||keys['ControlLeft']) state.throttle=Math.max(0,state.throttle-dt*0.55);
+  updateEngines(dt);
   var thr=state.throttle;
   var sx=state.stickX, sy=state.stickY;
   if(tiltEnabled&&Math.abs(state.stickX)<0.03&&Math.abs(state.stickY)<0.03){
@@ -2213,17 +2364,23 @@ function stepPhysics(dt){
   var rotateSpeed=a.vrKt?vSpeeds().vr/1.94384:a.rotate*(1-flapLift*0.12);
   // 引擎 spool：油門是命令、推力跟著轉速慢慢上來（737 約6秒、A380 約8秒到起飛推力）
   var spoolTau=a.spoolTau||1.2;
-  var tau=thr>state.spool?spoolTau:spoolTau*0.65;
-  state.spool+=(thr-state.spool)*(1-Math.exp(-dt/tau));
-  if(Math.abs(thr-state.spool)<0.002)state.spool=thr;
-  var thrustFrac=a.kind==='airliner'?(0.03+0.97*Math.pow(state.spool,1.35)):thr;
+  var engOn=a.kind!=='airliner'||state.enginesOn;
+  var spoolCmd=engOn?thr:0; // 冷艙沒啟動：推油門沒推力、轉速不上去
+  var tau=spoolCmd>state.spool?spoolTau:spoolTau*0.65;
+  state.spool+=(spoolCmd-state.spool)*(1-Math.exp(-dt/tau));
+  if(Math.abs(spoolCmd-state.spool)<0.002)state.spool=spoolCmd;
+  var thrustFrac=a.kind==='airliner'?(engOn?(0.03+0.97*Math.pow(state.spool,1.35)):0):thr;
+  // 反推罩展開/收回平滑（約 1.2 秒）
+  state.reverse+=Math.max(-dt*0.85,Math.min(dt*0.85,
+    (state.reverseTarget||0)-state.reverse));
+  if(!state.onGround&&state.reverseTarget>0)state.reverseTarget=0; // 空中自動收
   var thrustAccel=thrustFrac*a.accel+(state.afterburner?8.5:0);
   var dragCoeff=a.drag+flapDrag+gear*(state.onGround?0:(a.gearDrag||0.00035))+
     (state.brake&&!state.onGround?0.0016:0);
   var limMs=speedLimitKt()/1.94384;
   var floorZ0=GROUND+a.groundOffset;
   var agl=Math.max(0,state.pos.z-floorZ0);
-  var groundEffect=1+0.09*Math.exp(-agl/Math.max(10,a.span*0.55));
+  var groundEffect=1+0.20*Math.exp(-agl/Math.max(8,a.span*0.42)); // 地面效應：10ft 拉桿浮得起來、下降率收斂
   var cl0=0.34+0.42*flapLift;
   var clRef=cl0+0.065*7; // 抬輪姿態約7度攻角時升力=重力的參考
   var liftRefSpeed=rotateSpeed*1.02;
@@ -2238,7 +2395,7 @@ function stepPhysics(dt){
     return {cl:cl,ratio:Math.pow(speed/liftRefSpeed,2)*(cl/clRef)*groundEffect};
   }
   if(state.onGround){
-    var accel=thrustAccel-dragCoeff*state.speed*state.speed-0.28;
+    var accel=thrustAccel*(1-state.reverse)-dragCoeff*state.speed*state.speed-0.28;
     if(state.speed>limMs)accel-=(state.speed-limMs)*0.02;
     state.speed=Math.max(0,Math.min(a.maxSpeed*1.12,state.speed+accel*dt));
     // RTO：速度曾超過 90kt 且油門收回怠速 -> 自動全煞（真機邏輯）
@@ -2252,7 +2409,15 @@ function stepPhysics(dt){
       showMsg('自動煞車解除','手動煞車接管',1600);
     }
     var autoDecel=state.autobrakeActive?autobrakeDecel():0;
-    var decel=(thr<0.05?0.3:0.12)+(state.brake?4.0:0)+autoDecel;
+    // 反推減速：80kt 以上最有效，低速衰減（真機 80kt 以下收回 idle）
+    var revKt=state.speed*1.94384;
+    var revDecel=state.reverse*(revKt>80?2.3:revKt>40?1.5:0.7);
+    if(state.reverse>0.5&&revKt<80&&!state.reversePrompted){
+      state.reversePrompted=true;
+      showMsg('收回反推','速度低於 80kt，反推收回怠速',2400);}
+    if(state.reverseTarget>0&&revKt<28){state.reverseTarget=0;
+      showMsg('反推自動收回','已減速到滑行速度',1800);}
+    var decel=(thr<0.05?0.3:0.12)+(state.brake?4.0:0)+autoDecel+revDecel;
     state.speed=Math.max(0,state.speed-decel*dt);
     if(state.autobrakeActive&&state.speed<1.5){
       state.autobrakeActive=false;state.rtoArmed=false;
@@ -2262,7 +2427,15 @@ function stepPhysics(dt){
     // 地面姿態受起落架幾何限制（抬輪上限），空中才完全不封頂
     var authT=Math.max(0,Math.min(1,(state.speed-rotateSpeed*0.72)/(rotateSpeed*0.34)));
     var groundPitchAuthority=authT*authT*(3-2*authT);
-    state.pitch+=sy*(a.rotateRate||a.pitchRate)*dt*groundPitchAuthority;
+    if(state.derotating){
+      // derotation：拉著桿機鼻慢慢放（0.6°/s），放桿約 2.8°/s，前輪輕輕接地不砸
+      var derate=sy>0.25?0.6:(sy>0.05?1.4:2.8);
+      state.pitch=Math.max(0,state.pitch-derate*dt);
+      if(state.pitch<=0.05){state.pitch=0;state.derotating=false;
+        if(state.speed>10)showMsg('前輪接地','三點落地，拉反推減速',1800);}
+    }else{
+      state.pitch+=sy*(a.rotateRate||a.pitchRate)*dt*groundPitchAuthority;
+    }
     state.pitch=Math.max(0,Math.min(a.id==='a380'?10:14,state.pitch));
     state.roll-=state.roll*Math.min(1,4*dt);
     if(state.speed>3){
@@ -2302,7 +2475,8 @@ function stepPhysics(dt){
     state.pitch-(state.gamma||0);
   // 升降舵是攻角指令：小輸入維持客機俯仰率，全拉桿非線性放大到可 loop，
   // 攻角接近目標自動收斂，不會機鼻一直轉、速度方向跟不上而假失速。
-  var desiredAoa=sy>0?2+sy*14.5:2+sy*12; // 全拉桿攻角可過臨界14度進失速
+  var aoaBase=2+flapLift*3; // 進場構型姿態較仰（737 flap30 約 pitch 2-3°）
+  var desiredAoa=sy>0?aoaBase+sy*12:aoaBase+sy*12; // 全拉桿攻角可過臨界14度進失速
   var maxPitchRate=a.pitchRate*(1+2*Math.pow(Math.abs(sy),3))*pitchAuthority;
   var pitchDeg=0;
   if(Math.abs(sy)>0.08||Math.abs(state.roll)<55){
@@ -2639,7 +2813,7 @@ function setNight(on){
 // ---- v6.3 塗裝架構：LIVERIES 物件式，依機型列選項 ----
 // 每家 {id,name,aircraft,tailColor,engineColor,wingletColor,primary,accent,decals,credit}
 // 顏色為 glTF baseColorFactor（linear）；decals 是貼花策略 key（buildAircraftDecals 分派）。
-// 預留之後加：737 ANA(ana)/西南(wn)/瑞安(fr)，A380 漢莎(lh)/新航(sq)/海龜(nh-honu)，
+// 737 華航/ANA/西南/瑞安/RM 五選，A380 阿聯酋/漢莎/新航/RM 四選；海龜之後更新。
 // 加一家只要在對應機型陣列加一筆 + 一組 xxxFuselage/xxxFin canvas 繪製 + decals key。
 var RM_BLUE=[0.035,0.24,0.62,1],RM_ACCENT=[0.38,0.72,1,1];
 var LIVERIES={
@@ -2648,11 +2822,30 @@ var LIVERIES={
    tailColor:[1,1,1,1],                       // 白尾（梅花貼花）
    engineColor:[0.6795,0.7231,0.7682,1],      // 淺灰 #d7dde3
    wingletColor:[0.0086,0.0497,0.2051,1],     // 深藍 #173f7d
+   fuselageColor:[1,1,1,1],
+   tailHex:'#ffffff',engineHex:'#d7dde3',wingletHex:'#173f7d',fuselageHex:'#ffffff',
    primary:[0.0086,0.0497,0.2051,1],accent:[0.3968,0.5089,0.7454,1], // 深藍/淺藍波浪帶
    decals:'ci737',
    credit:'中華航空塗裝照真機照片重繪，非航空公司官方塗裝'},
+  {id:'ana',name:'全日空 ANA',aircraft:'b738',
+   tailColor:[0.004,0.0284,0.2051,1],engineColor:[0.807,0.8388,0.8632,1],wingletColor:[0.004,0.0284,0.2051,1],fuselageColor:[0.9047,0.9216,0.9387,1],
+   tailHex:'#0d2f7d',engineHex:'#e8ecef',wingletHex:'#0d2f7d',fuselageHex:'#f4f6f8',
+   primary:[0.004,0.0284,0.2051,1],accent:[0.0,0.3467,0.6867,1],decals:'ana737',
+   credit:'全日空塗裝照真機照片重繪，非航空公司官方塗裝'},
+  {id:'wn',name:'西南航空',aircraft:'b738',
+   tailColor:[0.0296,0.0723,0.4452,1],engineColor:[0.0296,0.0723,0.4452,1],wingletColor:[0.6445,0.0194,0.0296,1],fuselageColor:[0.0296,0.0723,0.4452,1],
+   tailHex:'#304cb2',engineHex:'#304cb2',wingletHex:'#d22630',fuselageHex:'#304cb2',
+   primary:[0.0296,0.0723,0.4452,1],accent:[0.9473,0.4678,0.006,1],decals:'wn737',
+   credit:'西南航空塗裝照真機照片重繪，非航空公司官方塗裝'},
+  {id:'fr',name:'瑞安航空',aircraft:'b738',
+   tailColor:[0.0021,0.0356,0.2789,1],engineColor:[0.9301,0.9387,0.9473,1],wingletColor:[0.0021,0.0356,0.2789,1],fuselageColor:[0.0021,0.0356,0.2789,1],
+   tailHex:'#073590',engineHex:'#f7f8f9',wingletHex:'#073590',fuselageHex:'#073590',
+   primary:[0.0021,0.0356,0.2789,1],accent:[0.8796,0.5841,0.0331,1],decals:'fr737',
+   credit:'瑞安航空塗裝照真機照片重繪，非航空公司官方塗裝'},
   {id:'rm',name:'RM 自家',aircraft:'b738',
    tailColor:RM_BLUE,engineColor:RM_BLUE,wingletColor:RM_ACCENT,
+   fuselageColor:[1,1,1,1],
+   tailHex:'#0b3d9e',engineHex:'#0b3d9e',wingletHex:'#60b8ff',fuselageHex:'#ffffff',
    primary:RM_BLUE,accent:RM_ACCENT,decals:'rm',
    credit:'RM 自家塗裝，非航空公司官方塗裝'}
  ],
@@ -2661,16 +2854,31 @@ var LIVERIES={
    tailColor:[1,1,1,1],                       // 白尾（流動旗面貼花）
    engineColor:[1,1,1,1],                     // 白引擎（金色書法貼花）
    wingletColor:[0.685,0.0086,0.0091,1],      // 紅翼尖圍籬 #d71920（2023 版）
+   fuselageColor:[1,1,1,1],
+   tailHex:'#ffffff',engineHex:'#ffffff',wingletHex:'#d71920',fuselageHex:'#ffffff',
    primary:[0.685,0.0086,0.0091,1],accent:[0.278,0.165,0.0331,1], // 紅/金
    decals:'ek380',
    credit:'阿聯酋航空塗裝照真機照片重繪，非航空公司官方塗裝'},
+  {id:'lh',name:'漢莎航空',aircraft:'a380',
+   tailColor:[0.0015,0.008,0.0742,1],engineColor:[1.0,1.0,1.0,1],wingletColor:[1.0,1.0,1.0,1],fuselageColor:[1.0,1.0,1.0,1],
+   tailHex:'#05164d',engineHex:'#ffffff',wingletHex:'#ffffff',fuselageHex:'#ffffff',
+   primary:[0.0015,0.008,0.0742,1],accent:[1.0,1.0,1.0,1],decals:'lh380',
+   credit:'漢莎航空塗裝照真機照片重繪，非航空公司官方塗裝'},
+  {id:'sq',name:'新加坡航空',aircraft:'a380',
+   tailColor:[0.003,0.013,0.1022,1],engineColor:[1.0,1.0,1.0,1],wingletColor:[0.003,0.013,0.1022,1],fuselageColor:[1.0,1.0,1.0,1],
+   tailHex:'#0a1e5a',engineHex:'#ffffff',wingletHex:'#0a1e5a',fuselageHex:'#ffffff',
+   primary:[0.003,0.013,0.1022,1],accent:[0.5841,0.3712,0.107,1],decals:'sq380',
+   credit:'新加坡航空塗裝照真機照片重繪，非航空公司官方塗裝'},
   {id:'rm',name:'RM 自家',aircraft:'a380',
    tailColor:RM_BLUE,engineColor:RM_BLUE,wingletColor:RM_ACCENT,
+   fuselageColor:[1,1,1,1],
+   tailHex:'#0b3d9e',engineHex:'#0b3d9e',wingletHex:'#60b8ff',fuselageHex:'#ffffff',
    primary:RM_BLUE,accent:RM_ACCENT,decals:'rm',
    credit:'RM 自家塗裝，非航空公司官方塗裝'}
  ]
 };
 var liverySelection={b738:'ci',a380:'ek'}; // 737 預設華航、A380 預設阿聯酋（Chang 已批准）
+var previewFocusId=null; // 飛行中選機展開預覽的機型（null=目前機型）；開場展開=選中機型
 function liveriesFor(a){return LIVERIES[a.id]||[];}
 function currentLivery(a){
   a=a||currentAircraft();
@@ -2764,13 +2972,126 @@ function ensureFlightState(){
   if(state.afterburner===undefined)state.afterburner=false;
   if(state.gamma===undefined)state.gamma=0;
   if(state.vspeed===undefined)state.vspeed=0;
+  // v6.5 引擎/反推/降落狀態
+  if(state.enginesOn===undefined)state.enginesOn=true;
+  if(state.apuOn===undefined)state.apuOn=true;
+  if(state.apuStarting===undefined)state.apuStarting=0;
+  if(!state.engines||state.engines.length!==engineCount().length)
+    state.engines=engineCount().map(function(){
+    return {state:state.enginesOn?'on':'off',n1:state.enginesOn?20:0,n2:state.enginesOn?58:0,t:0};});
+  if(state.reverse===undefined)state.reverse=0;
+  if(state.reverseTarget===undefined)state.reverseTarget=0;
+  if(state.reversePrompted===undefined)state.reversePrompted=false;
+  if(state.derotating===undefined)state.derotating=false;
+  if(state.touchdownVsFpm===undefined)state.touchdownVsFpm=null;
   ensureAttitude();
   return state;
+}
+function engineCount(){
+  var a=currentAircraft();
+  return a.id==='a380'?[1,2,3,4]:(a.kind==='airliner'?[1,2]:[1]);
+}
+function setEngines(on){
+  ensureFlightState();
+  state.enginesOn=!!on;state.apuOn=!!on;state.apuStarting=0;
+  state.engines=engineCount().map(function(){
+    return {state:on?'on':'off',n1:on?20:0,n2:on?58:0,t:0};});
+  if(!on)state.spool=0;
+  updateEnginePanel();
+}
+function startApu(){
+  ensureFlightState();
+  if(state.apuOn||state.apuStarting>0)return;
+  state.apuStarting=0.001;updateEnginePanel();
+}
+function startEngine(i){
+  ensureFlightState();
+  var e=state.engines[i];if(!e||e.state!=='off')return false;
+  if(!state.apuOn){showMsg('先啟動 APU','沒有 APU 供氣，引擎轉不起來',2200);return false;}
+  // 依序啟動：前一顆沒好不能跳（737 先 2 號、A380 3,4,2,1 的簡化順序照編號）
+  for(var j=0;j<i;j++)if(state.engines[j].state!=='on'){
+    showMsg('依序啟動','先等 '+(j+1)+' 號引擎啟動完成',2000);return false;}
+  e.state='starting';e.t=0;updateEnginePanel();return true;
+}
+function updateEngines(dt){
+  ensureFlightState();
+  var a=currentAircraft();
+  if(state.apuStarting>0&&!state.apuOn){
+    state.apuStarting+=dt;
+    if(state.apuStarting>=3){state.apuOn=true;state.apuStarting=0;
+      showMsg('APU 啟動完成','可以啟動引擎了',1800);}
+  }
+  var anyStarting=false,allOn=true;
+  state.engines.forEach(function(e){
+    if(e.state==='starting'){
+      anyStarting=true;allOn=false;e.t+=dt;
+      // N2 先被 APU 供氣轉到約 25%，供油後 N1 跟著爬到怠速 20%、N2 到 58%
+      e.n2=Math.min(58,e.n2+dt*(e.t<2.2?13:9));
+      if(e.t>2.2)e.n1=Math.min(20,e.n1+dt*7.5);
+      if(e.t>=5&&e.n1>=19.5){e.state='on';e.n1=20;e.n2=58;
+        showMsg('引擎啟動完成','N1 怠速 20%',1600);}
+    }else if(e.state==='on'){
+      var spool=state.spool||0;
+      e.n1=20+82*Math.pow(spool,1.2);
+      e.n2=58+42*Math.pow(spool,1.1);
+      if(state.reverse>0.05){e.n1=Math.max(e.n1,20+55*state.reverse);
+        e.n2=Math.max(e.n2,58+30*state.reverse);}
+    }else{allOn=false;e.n1=Math.max(0,e.n1-dt*4);e.n2=Math.max(0,e.n2-dt*6);}
+  });
+  state.enginesOn=allOn&&state.engines.length>0;
+  if(anyStarting||state.apuStarting>0)updateEnginePanel();
+  return state.enginesOn;
+}
+function updateEnginePanel(){
+  var panel=document.getElementById('enginePanel');if(!panel)return;
+  var show=setupStarted&&loadState.entered&&currentAircraft().kind==='airliner'&&
+    state.onGround&&!state.enginesOn;
+  panel.classList.toggle('open',!!show);
+  if(!show)return;
+  ensureFlightState();
+  var lines=['APU '+(state.apuOn?'ON':(state.apuStarting>0?'啟動中…':'OFF'))];
+  state.engines.forEach(function(e,i){
+    lines.push('ENG '+(i+1)+'  N1 '+e.n1.toFixed(0)+'%  N2 '+e.n2.toFixed(0)+'%  '+
+      (e.state==='on'?'ON':e.state==='starting'?'啟動中…':'OFF'));});
+  document.getElementById('engineReadout').textContent=lines.join('\n');
+  var btns=document.getElementById('engineBtns');btns.innerHTML='';
+  var apuBtn=document.createElement('button');
+  apuBtn.className='engBtn'+(state.apuOn?' done':'');
+  apuBtn.textContent=state.apuOn?'APU ON':(state.apuStarting>0?'APU 啟動中…':'啟動 APU');
+  apuBtn.disabled=state.apuOn||state.apuStarting>0;
+  apuBtn.addEventListener('click',function(){ensureAudio();startApu();});
+  btns.appendChild(apuBtn);
+  state.engines.forEach(function(e,i){
+    var b=document.createElement('button');
+    b.className='engBtn'+(e.state==='on'?' done':'');
+    b.textContent=e.state==='on'?('ENG '+(i+1)+' ON'):
+      e.state==='starting'?('ENG '+(i+1)+' 啟動中…'):('啟動 '+(i+1)+' 號引擎');
+    b.disabled=e.state!=='off'||!state.apuOn;
+    b.addEventListener('click',function(){ensureAudio();startEngine(i);});
+    btns.appendChild(b);
+  });
+}
+function toggleReverse(){
+  ensureFlightState();
+  if(currentAircraft().kind!=='airliner')return false;
+  if(!state.onGround){
+    showMsg('空中不能開反推','反推只能觸地後拉',2000);return false;}
+  if(state.reverseTarget>0){state.reverseTarget=0;
+    showMsg('反推收回','',1200);}
+  else{
+    if(state.speed*1.94384<40){showMsg('速度太低','反推在高速滑跑時才有用',1800);return false;}
+    state.reverseTarget=1;state.reversePrompted=false;
+    showMsg('反推全開','REV MAX，80kt 以下收回',2200);
+  }
+  updateFlightControlUI();return true;
 }
 function resetControlState(){
   ensureFlightState();
   state.flap=0;state.flapTarget=0;state.gear=1;state.gearTarget=1;
   state.brake=false;state.rudder=0;state.afterburner=false;
+  state.reverse=0;state.reverseTarget=0;state.reversePrompted=false;
+  state.derotating=false;state.touchdownVsFpm=null;
+  if(typeof gpwsAlt!=='undefined')gpwsAltReset();
   state.spool=0;state.autobrakeActive=false;state.rtoArmed=false;
   rudderSliderValue=0;setRudderSliderUI(0);
   updateFlightControlUI();
@@ -2839,6 +3160,7 @@ function applyLivery(buffer,aircraft){
     var tailIdx=pushMat('livery_tail',lv.tailColor,0.08,0.42);
     var engineIdx=pushMat('livery_engine',lv.engineColor,0.08,0.42);
     var wingletIdx=pushMat('livery_winglet',lv.wingletColor,0.05,0.38);
+    var fuselageIdx=pushMat('livery_fuselage',lv.fuselageColor||[1,1,1,1],0.08,0.42);
     var parents={};
     json.nodes.forEach(function(n,i){(n.children||[]).forEach(function(c){parents[c]=i;});});
     function ancestors(i){var out=[];while(parents[i]!==undefined){i=parents[i];out.push(json.nodes[i].name||'');}return out;}
@@ -2848,8 +3170,13 @@ function applyLivery(buffer,aircraft){
       var paintTail=/(^|\/)(fin|rudder)(\/|$)/.test(anc);
       var paintEngine=/engine_[LR]_\d/.test(anc);
       var paintWinglet=/wing_[LR]/.test(anc)&&(n.name==='paint_white');
-      if(!paintTail&&!paintEngine&&!paintWinglet)return;
-      var idx=paintTail?tailIdx:(paintEngine?engineIdx:wingletIdx);
+      /* 機身本體 paint_white（西南藍身/瑞安藍腹靠底色，貼花包側面）；
+         gear/door 的 paint_white 不塗（保持白） */
+      var paintFuselage=(n.name==='paint_white')&&
+        !/(fin|rudder|wing_[LR]|engine_[LR]|gear|door)/.test(anc);
+      if(!paintTail&&!paintEngine&&!paintWinglet&&!paintFuselage)return;
+      var idx=paintTail?tailIdx:(paintEngine?engineIdx:
+        (paintWinglet?wingletIdx:fuselageIdx));
       json.meshes[n.mesh].primitives.forEach(function(pr){
         if(pr.material!==undefined&&json.materials[pr.material]&&
            json.materials[pr.material].name==='paint_white')
@@ -3049,8 +3376,10 @@ function updateAudio(){
   updateClacker();updateStickShaker();
   if(!audioState.ctx||!audioState.layers)return;
   var thr=(state.spool!==undefined?state.spool:state.throttle);
-  var reverse=state.brake&&state.onGround&&state.speed>15;
-  if(reverse)thr=Math.max(thr,0.85); // 反推：全油門段加工（音調拉高），無獨立錄音
+  var reverse=(state.reverse||0)>0.08&&state.onGround;
+  if(reverse)thr=Math.max(thr,0.85*Math.min(1,state.reverse)); // 反推聲變大：全油門段加工，無獨立錄音
+  if(currentAircraft().kind==='airliner'&&!state.enginesOn)
+    thr=Math.max(thr,state.engines&&state.engines.some(function(e){return e.state==='starting';})?0.18:0);
   var wIdle=Math.max(0,1-thr*2.4);
   var wCruise=Math.max(0,1-Math.abs(thr-0.55)/0.45);
   var wFull=Math.max(0,Math.min(1,(thr-0.42)/0.5));
@@ -3102,20 +3431,23 @@ function selectAircraft(id,opts){
 function updateAircraftUI(){
   var a=currentAircraft(),lv=currentLivery(a);
   document.getElementById('btnAircraft').textContent='選機：'+a.short;
-  document.querySelector('#title span').textContent='技術驗證版 v6.4 · '+a.name+' · 全球傳送';
+  document.querySelector('#title span').textContent='技術驗證版 v6.5 · '+a.name+' · 全球傳送';
   document.querySelector('#introCard .sub').textContent=a.name+' 起飛 · 全球傳送 · 房子跑道即時生成';
   document.getElementById('introCredits').textContent=
     a.credit+' · 塗裝：'+(lv?lv.credit:'RM 自家塗裝，非航空公司官方塗裝');
+  var expandedId=previewFocusId||currentAircraftId;
   document.querySelectorAll('.aircraftCard').forEach(function(card){
-    card.classList.toggle('selected',card.dataset.id===currentAircraftId);});
+    card.classList.toggle('selected',card.dataset.id===currentAircraftId);
+    card.classList.toggle('expanded',card.dataset.id===expandedId);});
   renderLiveryRows();
   updateFlightControlUI();
+  syncLiveryPreview();
 }
 // 塗裝列（開場 setup + 飛行中選機兩處同步）：依目前機型列選項，點了即時切換
 function renderLiveryRows(){
-  var a=currentAircraft(),list=liveriesFor(a),sel=liverySelection[a.id];
-  ['setupLivery','aircraftLivery'].forEach(function(rowId){
-    var row=document.getElementById(rowId);if(!row)return;
+  // 塗裝按鈕在每張機型卡的展開區內（選中卡才看得到），各機型記自己的選擇
+  document.querySelectorAll('.cardLivery').forEach(function(row){
+    var acId=row.dataset.ac,list=LIVERIES[acId]||[],sel=liverySelection[acId];
     row.innerHTML='';
     var label=document.createElement('span');
     label.className='liveryLabel';label.textContent='塗裝 LIVERY';
@@ -3125,7 +3457,12 @@ function renderLiveryRows(){
       btn.className='liveryBtn'+(lv.id===sel?' selected':'');
       btn.dataset.livery=lv.id;btn.textContent=lv.name+'塗裝';
       btn.addEventListener('click',function(){
-        selectLivery(lv.id).catch(function(e){console.error('livery switch fail',e);});
+        if(acId===currentAircraftId){
+          selectLivery(lv.id).catch(function(e){console.error('livery switch fail',e);});
+        }else{ // 飛行中選機展開另一台：先記塗裝+預覽，換機按「換這台飛」
+          liverySelection[acId]=lv.id;previewFocusId=acId;
+          updateAircraftUI();updateCredit();
+        }
       });
       row.appendChild(btn);
     });
@@ -3147,31 +3484,62 @@ function renderLiveryRows(){
     'F-16 / Cessna 172 / 熱氣球之後再加。'+
     '目前塗裝：'+liveryCreditLine()+'。';
 }
+function buildAircraftCard(a,mode){
+  var card=document.createElement('div');
+  card.className='aircraftCard'+(a.id===currentAircraftId?' selected expanded':'');
+  card.dataset.id=a.id;
+  var main=document.createElement('div');main.className='cardMain';
+  var img=document.createElement('img');img.src=a.img;img.alt=a.name;
+  var b=document.createElement('b');b.textContent=a.name;
+  var d=document.createElement('span');d.textContent=a.desc;
+  var sp=document.createElement('span');sp.textContent=a.spec;
+  var em=document.createElement('em');
+  var clv=currentLivery(a);
+  em.textContent='模型 '+a.sizeMB.toFixed(1)+' MB'+(clv?' · '+clv.name+'塗裝':'');
+  main.appendChild(img);main.appendChild(b);main.appendChild(d);
+  main.appendChild(sp);main.appendChild(em);
+  var expand=document.createElement('div');expand.className='cardExpand';
+  var row=document.createElement('div');
+  row.className='liveryRow cardLivery';row.dataset.ac=a.id;
+  var slot=document.createElement('div');
+  slot.className='previewSlot cardPreviewSlot';slot.dataset.ac=a.id;
+  expand.appendChild(row);expand.appendChild(slot);
+  if(mode==='picker'){
+    var sw=document.createElement('button');
+    sw.className='cardSwitchBtn';sw.textContent='換這台飛';
+    sw.addEventListener('click',function(){previewFocusId=null;selectAircraft(a.id);});
+    expand.appendChild(sw);
+  }
+  card.appendChild(main);card.appendChild(expand);
+  main.addEventListener('click',function(){
+    if(mode==='setup'){
+      currentAircraftId=a.id;previewFocusId=null;
+      if(state.pos&&state.onGround)state.pos.z=GROUND+aircraftGroundOffset();
+      resetControlState();updateAircraftUI();updateCredit();
+      updateSetupStartLabel();
+    }else{ // 飛行中選機：點卡先展開看塗裝/預覽，不直接換機
+      previewFocusId=(a.id===currentAircraftId)?null:a.id;
+      updateAircraftUI();
+    }
+  });
+  return card;
+}
 function buildAircraftPicker(){
   var grid=document.getElementById('aircraftGrid');grid.innerHTML='';
   AIRCRAFT.filter(function(a){return a.enabled;}).forEach(function(a){
-    var btn=document.createElement('button');
-    btn.className='aircraftCard';btn.dataset.id=a.id;
-    var img=document.createElement('img');img.src=a.img;img.alt=a.name;
-    var b=document.createElement('b');b.textContent=a.name;
-    var d=document.createElement('span');d.textContent=a.desc;
-    var sp=document.createElement('span');sp.textContent=a.spec;
-    var em=document.createElement('em');em.textContent='模型 '+a.sizeMB.toFixed(1)+' MB';
-    btn.appendChild(img);btn.appendChild(b);btn.appendChild(d);
-    btn.appendChild(sp);btn.appendChild(em);
-    btn.addEventListener('click',function(){selectAircraft(a.id);});
-    grid.appendChild(btn);
+    grid.appendChild(buildAircraftCard(a,'picker'));
   });
-  renderLiveryRows(); // 塗裝列 + aircraftCredits 依目前塗裝更新
+  renderLiveryRows(); // 卡內塗裝按鈕 + aircraftCredits 依目前塗裝更新
 }
 function openAircraftPicker(){
-  aircraftPaused=true;
+  aircraftPaused=true;previewFocusId=null;
   document.getElementById('aircraftOverlay').classList.add('open');
-  updateAircraftUI();
+  updateAircraftUI(); // 內含 syncLiveryPreview：預覽搬到選機畫面
 }
 function closeAircraftPicker(){
   document.getElementById('aircraftOverlay').classList.remove('open');
-  aircraftPaused=false;
+  aircraftPaused=false;previewFocusId=null;
+  syncLiveryPreview();
 }
 var flapPanelKey='';
 function buildFlapPanel(det){
@@ -3242,6 +3610,10 @@ function updateFlightControlUI(){
   buildBrakePanel();
   document.getElementById('thrLabel').textContent=
     currentAircraft().kind==='balloon'?'燃燒器':'油門';
+  var revBtn=document.getElementById('btnReverse');
+  if(revBtn){revBtn.classList.toggle('on',(state.reverseTarget||0)>0);
+    document.getElementById('revBadge').textContent=
+      (state.reverseTarget||0)>0?'REV':'反推';}
 }
 // ---- 模型座標轉換：glTF 軸 -> 遊戲本地軸（x 右、y 前、z 上）----
 function aircraftLocalMatrix(a){
@@ -3343,6 +3715,41 @@ SideCanvas.prototype.Y=function(phi){
   return (1-(phi-this.phi0)/(this.phi1-this.phi0))*this.h;
 };
 SideCanvas.prototype.pxPerM=function(){return this.w/(this.a.zNose-this.a.zTail);};
+SideCanvas.prototype.vertPx=function(){return this.h/((this.phi1-this.phi0)*this.a.ry);};
+SideCanvas.prototype.smoothPoly=function(pts,fill){
+  var g=this.g,self=this,P=pts.map(function(p){return [self.X(p[0]),self.Y(p[1])];});
+  g.beginPath();g.moveTo((P[0][0]+P[P.length-1][0])/2,(P[0][1]+P[P.length-1][1])/2);
+  for(var i=0;i<P.length;i++){var p=P[i],n=P[(i+1)%P.length];
+    g.quadraticCurveTo(p[0],p[1],(p[0]+n[0])/2,(p[1]+n[1])/2);}
+  g.closePath();if(fill){g.fillStyle=fill;g.fill();}
+};
+SideCanvas.prototype.band=function(phiTop,phiBot,fill){
+  var g=this.g;g.fillStyle=fill;
+  g.fillRect(0,this.Y(phiTop),this.w,this.Y(phiBot)-this.Y(phiTop));
+};
+SideCanvas.prototype.textW=function(str,hM,font,spacing,stretch){
+  spacing=spacing||0;stretch=stretch||1;
+  var g=this.g;
+  try{g.letterSpacing=spacing+'px';}catch(e){}
+  g.font=font.replace('{px}',Math.round(hM*this.vertPx()));
+  var w=g.measureText(str).width/this.vertPx()*stretch;
+  try{g.letterSpacing='0px';}catch(e){}
+  return w;
+};
+SideCanvas.prototype.door=function(z,phiC,hM,wM,color){
+  phiC=(phiC===undefined?.18:phiC);hM=hM||1.85;wM=wM||.86;
+  color=color||'rgba(40,55,70,.55)';
+  var g=this.g,x=this.X(z),y=this.Y(phiC),w=wM*this.pxPerM(),h=hM*this.vertPx();
+  g.strokeStyle=color;g.lineWidth=Math.max(2,this.vertPx()*.018);
+  g.beginPath();
+  if(g.roundRect)g.roundRect(x-w/2,y-h/2,w,h,.09*this.vertPx());
+  else g.rect(x-w/2,y-h/2,w,h);
+  g.stroke();
+  g.fillStyle=color;g.beginPath();
+  if(g.roundRect)g.roundRect(x-w*.16,y-h*.34,w*.32,h*.16,.05*this.vertPx());
+  else g.rect(x-w*.16,y-h*.34,w*.32,h*.16);
+  g.fill();
+};
 SideCanvas.prototype.poly=function(pts,fill){
   var g=this.g;g.beginPath();
   for(var i=0;i<pts.length;i++){
@@ -3363,10 +3770,10 @@ SideCanvas.prototype.text=function(str,zStart,phi,hM,font,color,align,spacing,st
   g.fillText(str,0,0);g.restore();try{g.letterSpacing='0px';}catch(e){}
 };
 /* 客艙窗排：z0..z1（z0>z1 機鼻到機尾），skip=艙門 z 清單 */
-SideCanvas.prototype.windows=function(z0,z1,phi,spacing,wM,hM,skip){
+SideCanvas.prototype.windows=function(z0,z1,phi,spacing,wM,hM,skip,color){
   wM=wM||.28;hM=hM||.40;skip=skip||[];
   var g=this.g,ppm=this.pxPerM(),vertPx=this.h/((this.phi1-this.phi0)*this.a.ry);
-  g.fillStyle='#1d2c3c';
+  g.fillStyle=color||'#1d2c3c';
   for(var z=z0;z>=z1;z-=spacing){
     var skipIt=false;
     for(var i=0;i<skip.length;i++)if(Math.abs(z-skip[i])<.75)skipIt=true;
@@ -3754,6 +4161,514 @@ function buildRmDecalPrims(a){
     decalAppearance(rmTextTexture())));
   return prims;
 }
+/* ===== 五家塗裝繪製（ANA/西南/瑞安 737、漢莎/新航 A380；由 livery-preview 搬入） =====
+   量測見 livery-preview/REFERENCES-737.md、REFERENCES-a380.md。
+   737 三家 phi ±1.4 全包（藍腹/白頂包到機腹機背），A380 兩家 phi ±1.05 同華航/阿聯酋。
+   同一組 canvas 同時供 Cesium 貼花與選機 3D 預覽（window.RMLivery bridge）。 */
+var Z737=function(p){return 4.09-38.02*p/100;}; // 距機鼻% -> 預覽 z（模型跨度 38.02）
+function advance737(side,pct,wM){return pct+(side>0?1:-1)*(wM/38.02*100);}
+function drawHarp(g,cx,cy,h,color,flip,xScale){
+  xScale=xScale||1;
+  g.save();g.translate(cx,cy);if(flip)g.scale(-1,1);g.scale(h/100*xScale,h/100);
+  g.strokeStyle=color;g.fillStyle=color;g.lineCap='round';g.lineJoin='round';
+  g.lineWidth=13;g.beginPath();
+  g.moveTo(-26,-34);g.bezierCurveTo(-40,-10,-34,20,-15,47);g.stroke();
+  g.lineWidth=12;g.beginPath();
+  g.moveTo(-26,-34);g.bezierCurveTo(-2,-44,26,-36,48,-19);g.stroke();
+  g.beginPath();g.arc(-27,-43,8.5,0,7);g.fill();
+  g.lineWidth=7;
+  [[-10,-25,3,21],[4,-27,17,13],[18,-27,30,3]].forEach(function(t){
+    g.beginPath();g.moveTo(t[0],t[1]);g.lineTo(t[2],t[3]);g.stroke();});
+  g.restore();
+}
+function flagJP(S,z,phi,wM){wM=wM||.62;var g=S.g,x=S.X(z),y=S.Y(phi),
+  w=wM*S.pxPerM(),h=wM*.66*S.vertPx();
+  g.fillStyle='#fff';g.fillRect(x-w/2,y-h/2,w,h);
+  g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=1.5;g.strokeRect(x-w/2,y-h/2,w,h);
+  g.fillStyle='#bc002d';g.beginPath();
+  g.ellipse(x,y,h*.30*S.pxPerM()/S.vertPx(),h*.30,0,0,7);g.fill();}
+function flagIE(S,z,phi,wM){wM=wM||.55;var g=S.g,x=S.X(z),y=S.Y(phi),
+  w=wM*S.pxPerM(),h=wM*.5*S.vertPx();
+  ['#169b62','#fff','#ff883e'].forEach(function(c,i){g.fillStyle=c;
+    g.fillRect(x-w/2+w*i/3,y-h/2,w/3,h);});}
+function flagUS(S,z,phi,wM){wM=wM||.7;var g=S.g,x=S.X(z),y=S.Y(phi),
+  w=wM*S.pxPerM(),h=wM*.53*S.vertPx();
+  for(var i=0;i<7;i++){g.fillStyle=i%2?'#fff':'#b22234';
+    g.fillRect(x-w/2,y-h/2+h*i/7,w,h/7);}
+  g.fillStyle='#3c3b6e';g.fillRect(x-w/2,y-h/2,w*.42,h*4/7);}
+function starMark(S,z,phi,rM){rM=rM||.30;var g=S.g,x=S.X(z),y=S.Y(phi),
+  rx=rM*S.pxPerM(),ry=rM*S.vertPx();g.fillStyle='#333';
+  for(var i=0;i<5;i++){var a=-Math.PI/2+i*Math.PI*2/5;
+    g.save();g.translate(x+Math.cos(a)*rx*.55,y+Math.sin(a)*ry*.55);
+    g.rotate(a+Math.PI/2);g.beginPath();
+    g.moveTo(0,-ry*.42);g.lineTo(rx*.16,ry*.30);g.lineTo(-rx*.16,ry*.30);
+    g.closePath();g.fill();g.restore();}}
+function heartMark(g,cx,cy,h){
+  function path(){g.beginPath();
+    g.moveTo(cx,cy+h*.42);
+    g.bezierCurveTo(cx-h*.62,cy+h*.02,cx-h*.46,cy-h*.48,cx-h*.16,cy-h*.42);
+    g.bezierCurveTo(cx-h*.04,cy-h*.40,cx,cy-h*.30,cx,cy-h*.22);
+    g.bezierCurveTo(cx,cy-h*.30,cx+h*.04,cy-h*.40,cx+h*.16,cy-h*.42);
+    g.bezierCurveTo(cx+h*.46,cy-h*.48,cx+h*.62,cy+h*.02,cx,cy+h*.42);
+    g.closePath();}
+  g.save();path();g.clip();
+  ['#f9b612','#f26a21','#d22630','#304cb2'].forEach(function(c,i){g.fillStyle=c;
+    g.fillRect(cx-h*.7,cy-h*.55+h*i*.30,h*1.4,h*.30);});
+  g.restore();}
+/* 尾翼畫布共用骨架：clip 尾翼輪廓後交給 painter(X,Y,g,ppm) */
+function finCanvas(geo,side,W,H,painter){
+  var f=geo.fin,c=document.createElement('canvas');c.width=W;c.height=H;
+  var g=c.getContext('2d');
+  function X(z){var t=(z-f.z0)/(f.z1-f.z0);return (side>0?1-t:t)*W;}
+  function Y(y){return (1-(y-f.y0)/(f.y1-f.y0))*H;}
+  g.beginPath();
+  f.poly.forEach(function(p,i){if(i)g.lineTo(X(p[0]),Y(p[1]));else g.moveTo(X(p[0]),Y(p[1]));});
+  g.closePath();g.save();g.clip();
+  painter(g,X,Y,W/(f.z1-f.z0),H/(f.y1-f.y0));
+  g.restore();return c;
+}
+function finPoly(g,X,Y,pts,fill){
+  g.beginPath();
+  pts.forEach(function(p,i){if(i)g.lineTo(X(p[0]),Y(p[1]));else g.moveTo(X(p[0]),Y(p[1]));});
+  g.closePath();if(fill){g.fillStyle=fill;g.fill();}
+}
+/* ---- ANA 737（JA77AN，Inspiration of JAPAN） ---- */
+function anaFuselageCanvas(side){
+  return cachedCanvas('ana737-fuse-'+(side>0?'port':'stbd'),function(){
+    var a=CI737_GEO,S=new SideCanvas(4096,1408,a,side,-1.4,1.4),g=S.g,Z=Z737;
+    S.band(1.4,-1.4,'#f4f6f8');
+    S.band(-.55,-1.4,'#dde3e8');
+    S.smoothPoly([[Z(6),-.30],[Z(30),-.34],[Z(55),-.38],[Z(75),-.10],[Z(88),.02],
+      [Z(96),-.05],[Z(96),-.40],[Z(80),-.48],[Z(55),-.58],[Z(30),-.52],[Z(8),-.42]],'#009fd8');
+    S.smoothPoly([[Z(4),-.06],[Z(25),-.02],[Z(50),-.04],[Z(72),.06],[Z(86),.34],
+      [Z(97),.42],[Z(97),-.02],[Z(88),-.06],[Z(74),-.16],[Z(50),-.34],[Z(25),-.30],[Z(6),-.24]],'#0d2f7d');
+    S.windows(Z(20),Z(86),.24,.51,.27,.38,[Z(49),Z(52)]);
+    S.door(Z(14.5));S.door(Z(84));
+    starMark(S,Z(11.5),.30,.30);
+    var anaFont='italic 900 {px}px "Liberation Sans",Arial,sans-serif';
+    var inspFont='600 {px}px "Liberation Sans",Arial,sans-serif';
+    var p=side>0?17:39;
+    function drawSlash(){var x=S.X(Z(p)),y=S.Y(.50),u=S.vertPx();
+      g.save();g.translate(x,y);g.scale((side>0?1:-1)*S.pxPerM()/u,1);
+      g.fillStyle='#0d2f7d';g.beginPath();
+      g.moveTo(0,.30*u);g.lineTo(.42*u,-.30*u);g.lineTo(.78*u,-.30*u);g.lineTo(.36*u,.30*u);
+      g.closePath();g.fill();
+      g.fillStyle='#009fd8';g.beginPath();
+      g.moveTo(.40*u,.30*u);g.lineTo(.82*u,-.30*u);g.lineTo(1.02*u,-.30*u);g.lineTo(.60*u,.30*u);
+      g.closePath();g.fill();g.restore();
+      p=advance737(side,p,1.25);}
+    function drawANA(){S.text('ANA',Z(p),.50,.88,anaFont,'#0d2f7d','left',1,1.05);
+      p=advance737(side,p,S.textW('ANA',.88,anaFont,1,1.05)+.35);}
+    function drawInsp(){S.text('Inspiration of JAPAN',Z(p),.46,.60,inspFont,'#16305e','left',0,1.0);
+      p=advance737(side,p,S.textW('Inspiration of JAPAN',.60,inspFont)+.8);}
+    if(side>0){drawANA();drawSlash();drawInsp();}
+    else{drawInsp();drawSlash();drawANA();}
+    flagJP(S,Z(41.5),.24,.58);
+    S.text('JA77AN',Z(side>0?86.5:92),-.18,.40,'700 {px}px Arial,sans-serif','#222');
+    return S.c;
+  });
+}
+function anaFinCanvas(side){
+  return cachedCanvas('ana737-fin-'+(side>0?'port':'stbd'),function(){
+    return finCanvas(CI737_GEO,side,1024,1024,function(g,X,Y){
+      g.fillStyle='#0d2f7d';g.fillRect(0,0,1024,1024);
+      finPoly(g,X,Y,[[-33.85,12.55],[-34.35,9.5],[-34.35,5.0],[-34.02,5.0],[-34.02,9.5],[-33.5,12.55]],'#009fd8');
+      g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';
+      g.font='italic 900 255px "Liberation Sans",Arial,sans-serif';
+      g.save();g.translate(X(-32.05),Y(8.85));g.rotate(side>0?-.55:.55);
+      g.scale(1.05,1);g.fillText('ANA',0,0);g.restore();
+    });
+  });
+}
+/* ---- 西南 737（N8674B，Heart livery） ---- */
+function wnFuselageCanvas(side){
+  return cachedCanvas('wn737-fuse-'+(side>0?'port':'stbd'),function(){
+    var a=CI737_GEO,S=new SideCanvas(4096,1408,a,side,-1.4,1.4),g=S.g,Z=Z737;
+    S.band(1.4,-1.4,'#304cb2');
+    S.smoothPoly([[Z(84),1.4],[Z(97),1.4],[Z(100),.2],[Z(100),-1.4],[Z(66),-1.4],
+      [Z(74),-.55],[Z(80),.35]],'#e35205');
+    S.smoothPoly([[Z(82.6),1.4],[Z(84),1.4],[Z(80),.35],[Z(74),-.55],[Z(66),-1.4],
+      [Z(64.6),-1.4],[Z(72.6),-.5],[Z(78.6),.4]],'#ffffff');
+    S.smoothPoly([[Z(76),1.4],[Z(82.6),1.4],[Z(78.6),.4],[Z(72.6),-.5],[Z(64.6),-1.4],
+      [Z(59),-1.4],[Z(68),-.45],[Z(73.5),.45]],'#f9b612');
+    S.smoothPoly([[Z(74.6),1.4],[Z(76),1.4],[Z(73.5),.45],[Z(68),-.45],[Z(59),-1.4],
+      [Z(57.6),-1.4],[Z(66.6),-.4],[Z(72.1),.5]],'#ffffff');
+    S.smoothPoly([[Z(66),-1.4],[Z(80),-.78],[Z(92),-.56],[Z(100),-.38],[Z(100),-1.4]],'#304cb2');
+    S.windows(Z(20),Z(84),.24,.51,.27,.38,[Z(49),Z(52)],'#c9d4e6');
+    S.door(Z(14.5),.18,1.85,.86,'rgba(255,255,255,.75)');
+    S.door(Z(84),.18,1.85,.86,'rgba(255,255,255,.75)');
+    S.text('Southwest',Z(side>0?16.6:44.6),.36,2.05,
+      '900 {px}px "Liberation Sans",Arial,sans-serif','#ffffff','left',0,.92);
+    g.save();g.translate(S.X(Z(15.3)),S.Y(.60));
+    g.scale(S.pxPerM()/S.vertPx(),1);g.translate(-S.X(Z(15.3)),-S.Y(.60));
+    heartMark(g,S.X(Z(15.3)),S.Y(.58),.72*S.vertPx());g.restore();
+    flagUS(S,Z(76.2),.50,.66);
+    S.text('N8674B',Z(side>0?73.6:80.6),.06,.46,'700 {px}px Arial,sans-serif','#1a1a1a');
+    return S.c;
+  });
+}
+function wnFinCanvas(side){
+  return cachedCanvas('wn737-fin-'+(side>0?'port':'stbd'),function(){
+    return finCanvas(CI737_GEO,side,1024,1024,function(g,X,Y){
+      g.fillStyle='#304cb2';g.fillRect(0,0,1024,1024);
+      var grad=g.createLinearGradient(X(-34),Y(12.4),X(-28),Y(4.8));
+      grad.addColorStop(0,'#d22630');grad.addColorStop(.55,'#e35205');grad.addColorStop(1,'#f26a21');
+      finPoly(g,X,Y,[[-31.75,12.55],[-33.85,12.55],[-34.35,9.5],[-34.35,6.6],[-32.9,5.1],[-30.55,4.75],[-29.95,7.0],[-30.55,10.0]],grad);
+      finPoly(g,X,Y,[[-31.75,12.55],[-30.55,10.0],[-29.95,7.0],[-30.55,4.75],[-30.95,4.7],[-30.35,7.0],[-30.95,10.0],[-32.1,12.55]],'#fff');
+      finPoly(g,X,Y,[[-31.35,12.55],[-32.1,12.55],[-30.95,10.0],[-30.35,7.0],[-30.95,4.7],[-33.2,4.6],[-28.4,4.7],[-27.0,5.1],[-28.7,7.6],[-30.4,10.6]],'#f9b612');
+      finPoly(g,X,Y,[[-34.35,6.6],[-34.35,5.0],[-33.2,4.6],[-32.9,5.1]],'#304cb2');
+    });
+  });
+}
+/* ---- 瑞安 737（EI-GJZ） ---- */
+function frFuselageCanvas(side){
+  return cachedCanvas('fr737-fuse-'+(side>0?'port':'stbd'),function(){
+    var a=CI737_GEO,S=new SideCanvas(4096,1408,a,side,-1.4,1.4),g=S.g,Z=Z737;
+    S.band(1.4,-1.4,'#f7f8f9');
+    S.smoothPoly([[Z(2),-.02],[Z(15),-.16],[Z(50),-.18],[Z(82),-.14],[Z(97),.02],
+      [Z(100),-.2],[Z(100),-1.4],[Z(0),-1.4]],'#073590');
+    S.smoothPoly([[Z(2),.06],[Z(15),-.08],[Z(50),-.10],[Z(82),-.06],[Z(97),.10],
+      [Z(97),.02],[Z(82),-.14],[Z(50),-.18],[Z(15),-.16],[Z(2),-.02]],'#f1c933');
+    S.windows(Z(20),Z(86),.24,.51,.27,.38,[Z(49),Z(52)]);
+    S.door(Z(14.5));S.door(Z(84));
+    S.text('RYANAIR',Z(side>0?21:53),.32,2.15,
+      '900 {px}px "Liberation Sans",Arial,sans-serif','#073590','left',2,.92);
+    drawHarp(g,S.X(Z(17.6)),S.Y(.34),1.62*S.vertPx(),'#073590',side<0,S.pxPerM()/S.vertPx());
+    flagIE(S,Z(76.5),.30,.55);
+    S.text('EI-GJZ',Z(side>0?78:84),.28,.40,'600 {px}px Arial,sans-serif','#222');
+    return S.c;
+  });
+}
+function frFinCanvas(side){
+  return cachedCanvas('fr737-fin-'+(side>0?'port':'stbd'),function(){
+    return finCanvas(CI737_GEO,side,1024,1024,function(g,X,Y,ppm,vp){
+      g.fillStyle='#073590';g.fillRect(0,0,1024,1024);
+      drawHarp(g,X(-32.35),Y(8.35),4.3*ppm,'#f1c933',side<0,ppm/vp);
+    });
+  });
+}
+function engineDecal737(id){
+  return cachedCanvas(id+'-engine',function(){
+    var c=document.createElement('canvas');c.width=1024;c.height=256;
+    var g=c.getContext('2d');
+    if(id==='wn737'){g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';
+      g.font='800 118px "Liberation Sans",Arial,sans-serif';
+      g.fillText('Southwest.com',512,128);}
+    else if(id==='fr737'){
+      g.beginPath();
+      if(g.roundRect)g.roundRect(6,8,1012,240,80);else g.rect(6,8,1012,240);
+      g.clip();g.fillStyle='#f7f8f9';g.fillRect(0,0,1024,118);
+      g.fillStyle='#f1c933';g.fillRect(0,118,1024,22);
+      g.fillStyle='#073590';g.fillRect(0,140,1024,116);}
+    return c;
+  });
+}
+/* ---- A380 共用艙門框 ---- */
+function doors380(S,mainZ,upperZ){
+  var g=S.g,ppm=S.pxPerM(),vertPx=S.vertPx();
+  g.strokeStyle='rgba(90,100,110,.55)';g.lineWidth=3;
+  function door(z,phi,w,h){var x=S.X(z),y=S.Y(phi);
+    g.beginPath();
+    if(g.roundRect)g.roundRect(x-w*ppm/2,y-h*vertPx/2,w*ppm,h*vertPx,.12*vertPx);
+    else g.rect(x-w*ppm/2,y-h*vertPx/2,w*ppm,h*vertPx);
+    g.stroke();}
+  mainZ.forEach(function(z){door(z,.16,.95,1.95);});
+  upperZ.forEach(function(z){door(z,.58,.85,1.75);});
+}
+/* ---- 漢莎仙鶴 / A380（D-AIMK，2018 新塗裝） ---- */
+function drawCrane(g,cx,cy,R,dir,color){
+  g.save();g.translate(cx,cy);g.scale(dir*R,R);
+  g.strokeStyle=color;g.lineWidth=.045;
+  g.beginPath();g.arc(0,0,.97,0,7);g.stroke();
+  g.fillStyle=color;g.beginPath();
+  g.moveTo(-.72,-.08);g.lineTo(-.48,-.16);
+  g.bezierCurveTo(-.40,-.20,-.34,-.14,-.30,-.08);
+  g.bezierCurveTo(-.12,.02,.02,.08,.10,.02);
+  g.lineTo(.30,-.28);g.lineTo(.62,-.30);g.lineTo(.63,-.22);
+  g.lineTo(.40,-.18);g.lineTo(.60,-.16);g.lineTo(.60,-.09);
+  g.lineTo(.38,-.07);g.lineTo(.55,-.04);g.lineTo(.54,.03);
+  g.lineTo(.28,.02);
+  g.bezierCurveTo(.16,.16,.10,.30,.22,.42);
+  g.lineTo(.34,.40);g.lineTo(.34,.47);
+  g.bezierCurveTo(.05,.48,-.10,.30,-.24,.12);
+  g.bezierCurveTo(-.38,-.02,-.55,-.05,-.72,-.08);
+  g.closePath();g.fill();g.restore();
+}
+function lhFuselageCanvas(side){
+  return cachedCanvas('lh380-fuse-'+(side>0?'port':'stbd'),function(){
+    var a=EK380_GEO,S=new SideCanvas(6144,1536,a,side,-1.05,1.05),g=S.g;
+    var ppm=S.pxPerM(),vertPx=S.vertPx();
+    S.poly([[-49,-.50],[-51.5,-.10],[-53.5,.28],[-56.5,.72],[-59,1.05],[-64.5,1.05],
+            [-64.8,.10],[-63.2,-.30],[-58,-.62],[-52,-.78],[-48,-.72]],'#05164d');
+    S.windows(-3.2,-52,.22,.64,.30,.42,[-2.2,-11.5,-27.7,-39.7,-48.6]);
+    S.windows(-8,-50,.62,.64,.28,.38,[-15.9,-35.3,-44.2]);
+    doors380(S,[-2.2,-11.5,-27.7,-39.7,-48.6],[-15.9,-35.3,-44.2]);
+    S.text('Lufthansa',side>0?-5.5:-19.0,.52,2.60,
+      '700 {px}px "Liberation Sans",Arial,sans-serif','#05164d','left',0,1.08);
+    drawCrane(g,S.X(-.6),S.Y(-.02),.78*vertPx*(ppm/vertPx),side>0?1:-1,'#05164d');
+    var sx=S.X(.4),sy=S.Y(.48);
+    g.fillStyle='#222';g.save();g.translate(sx,sy);g.scale(ppm/vertPx,1);
+    for(var i=0;i<5;i++){var an=-Math.PI/2+i*Math.PI*2/5;
+      g.beginPath();g.moveTo(Math.cos(an)*.30*vertPx,Math.sin(an)*.30*vertPx);
+      g.lineTo(Math.cos(an+.5)*.10*vertPx,Math.sin(an+.5)*.10*vertPx);
+      g.lineTo(Math.cos(an+1.05)*.28*vertPx,Math.sin(an+1.05)*.28*vertPx);
+      g.closePath();g.fill();}
+    g.restore();
+    S.text('Airbus A380-800',side>0?-5.6:-10.2,-.10,.34,'400 {px}px Arial,sans-serif','#333');
+    S.text('D-AIMK',side>0?-43.5:-47.2,.10,.55,'700 {px}px Arial,sans-serif','#222');
+    var fx=S.X(side>0?-42.6:-47.6),fy=S.Y(.10);
+    ['#000','#dd0000','#ffcc00'].forEach(function(c,i){g.fillStyle=c;
+      g.fillRect(fx-.35*ppm,fy+(-.18+i*.12)*vertPx,.7*ppm,.12*vertPx);});
+    return S.c;
+  });
+}
+function lhFinCanvas(side){
+  return cachedCanvas('lh380-fin-'+(side>0?'port':'stbd'),function(){
+    return finCanvas(EK380_GEO,side,1600,1400,function(g,X,Y,ppm,vp){
+      g.fillStyle='#05164d';g.fillRect(0,0,1600,1400);
+      g.strokeStyle='#ffffff';g.lineWidth=1600*.018;g.lineCap='round';g.beginPath();
+      [[-48.6,10.8],[-52.7,15.2],[-56.7,20.2],[-59.8,23.85]].forEach(function(p,i){
+        if(i)g.lineTo(X(p[0]),Y(p[1]));else g.moveTo(X(p[0]),Y(p[1]));});
+      g.stroke();
+      drawCrane(g,X(-61.5),Y(15.2),3.15*vp,side>0?1:-1,'#ffffff');
+    });
+  });
+}
+/* ---- 新航金鳥 / A380（9V-SKZ） ---- */
+function drawSqBird(g,cx,cy,H,dir){
+  /* 照真機：三道羽帶由左下往右上斜掃、帶尖收窄；頭鉤在左、身體底線往右收。
+     用填色帶（非等寬描邊）讓羽帶有粗細變化，形狀比舊版直條更接近真鳥。 */
+  g.save();g.translate(cx,cy);g.scale(dir*H*.92,H);
+  g.fillStyle='#c9a45c';
+  for(var i=0;i<3;i++){
+    var ox=-.20+i*.175;
+    g.beginPath();
+    g.moveTo(ox-.055,.46);
+    g.bezierCurveTo(ox-.10,.18,ox-.02,-.08,ox+.20,-.40);
+    g.lineTo(ox+.34,-.46);
+    g.bezierCurveTo(ox+.16,-.12,ox+.07,.16,ox+.06,.46);
+    g.closePath();g.fill();
+  }
+  /* 頭 + 頸 + 身體底線 */
+  g.beginPath();
+  g.moveTo(-.52,.02);
+  g.bezierCurveTo(-.44,-.06,-.36,-.02,-.34,.10);
+  g.bezierCurveTo(-.31,.30,-.18,.42,.02,.45);
+  g.lineTo(.42,.45);g.lineTo(.42,.34);
+  g.bezierCurveTo(.10,.33,-.12,.30,-.22,.16);
+  g.bezierCurveTo(-.28,.08,-.38,.10,-.46,.14);
+  g.closePath();g.fill();
+  g.restore();
+}
+function sqFuselageCanvas(side){
+  return cachedCanvas('sq380-fuse-'+(side>0?'port':'stbd'),function(){
+    var a=EK380_GEO,S=new SideCanvas(6144,1536,a,side,-1.05,1.05),g=S.g;
+    var ppm=S.pxPerM(),vertPx=S.vertPx();
+    S.poly([[3.4,-.02],[0,.08],[-20,.08],[-40,.10],[-52,.18],[-60,.34],[-64,.48],
+            [-64,.16],[-58,-.08],[-48,-.22],[-36,-.10],[-16,-.04],[2,-.06],[3.4,-.10]],'#c9a45c');
+    S.poly([[3.4,.10],[0,.30],[-20,.30],[-40,.32],[-52,.40],[-60,.56],[-64,.70],
+            [-64,.48],[-60,.34],[-52,.18],[-40,.10],[-20,.08],[0,.08],[3.4,-.02]],'#0a1e5a');
+    S.windows(-8,-50,.62,.64,.28,.38,[-15.9,-35.3,-44.2]);
+    g.fillStyle='#dfe6ee';
+    for(var z=-3.2;z>=-52;z-=.64){
+      var skip=false;
+      [-2.2,-11.5,-27.7,-39.7,-48.6].forEach(function(d){if(Math.abs(z-d)<.75)skip=true;});
+      if(skip)continue;
+      var x=S.X(z),y=S.Y(.22),w=.30*ppm,h=.42*vertPx;
+      g.beginPath();
+      if(g.roundRect)g.roundRect(x-w/2,y-h/2,w,h,Math.min(w,h)*.38);
+      else g.rect(x-w/2,y-h/2,w,h);
+      g.fill();}
+    doors380(S,[-2.2,-11.5,-27.7,-39.7,-48.6],[-15.9,-35.3,-44.2]);
+    S.text('SINGAPORE AIRLINES',side>0?-3.2:-41.0,.50,2.30,
+      '700 {px}px Optima,Candara,"Liberation Sans",Arial,sans-serif','#0a1e5a','left',6,1.18);
+    var fx=S.X(-41.5),fy=S.Y(.52);
+    g.fillStyle='#ef3340';g.fillRect(fx-.55*ppm,fy-.28*vertPx,1.1*ppm,.28*vertPx);
+    g.fillStyle='#ffffff';g.fillRect(fx-.55*ppm,fy,1.1*ppm,.28*vertPx);
+    g.strokeStyle='rgba(90,100,110,.6)';g.lineWidth=2;
+    g.strokeRect(fx-.55*ppm,fy-.28*vertPx,1.1*ppm,.56*vertPx);
+    S.text('9V-SKZ',side>0?-50.5:-54.2,-.02,.5,'700 {px}px Arial,sans-serif','#0a1e5a');
+    S.text('AIRBUS A380-800',side>0?1.6:-3.6,-.22,.32,'400 {px}px Arial,sans-serif','#555');
+    return S.c;
+  });
+}
+function sqFinCanvas(side){
+  return cachedCanvas('sq380-fin-'+(side>0?'port':'stbd'),function(){
+    return finCanvas(EK380_GEO,side,1600,1400,function(g,X,Y,ppm,vp){
+      g.fillStyle='#0a1e5a';g.fillRect(0,0,1600,1400);
+      g.strokeStyle='#f59a00';g.lineWidth=1600*.016;g.beginPath();
+      [[-65.5,23.9],[-66.9,16],[-66.95,10.4]].forEach(function(p,i){
+        if(i)g.lineTo(X(p[0]),Y(p[1]));else g.moveTo(X(p[0]),Y(p[1]));});
+      g.stroke();
+      drawSqBird(g,X(-60.8),Y(15.9),(EK380_GEO.fin.y1-EK380_GEO.fin.y0)*.56*vp,side>0?1:-1);
+    });
+  });
+}
+function sqEngineLogoCanvas(){
+  return cachedCanvas('sq380-engine-logo',function(){
+    var c=document.createElement('canvas');c.width=512;c.height=384;
+    drawSqBird(c.getContext('2d'),256,192,300,1);return c;
+  });
+}
+function sqWingletLogoCanvas(){
+  return cachedCanvas('sq380-winglet-logo',function(){
+    var c=document.createElement('canvas');c.width=512;c.height=384;
+    drawSqBird(c.getContext('2d'),256,192,300,1);return c;
+  });
+}
+/* ---- RM 自家 canvas（供選機預覽與遊戲一致；遊戲貼花仍走 buildRmDecalPrims） ---- */
+function rmFuselageCanvas(acId,side){
+  return cachedCanvas('rm-fuse-'+acId+'-'+(side>0?'port':'stbd'),function(){
+    var a=acId==='a380'?EK380_GEO:CI737_GEO;
+    var S=new SideCanvas(4096,1024,a,side,-1.05,1.05);
+    var z0=acId==='a380'?-2:-2.3;
+    S.poly([[a.zNose-.5,-.10],[a.zTail+6,-.10],[a.zTail+6,-.34],[a.zNose-.5,-.34]],'#0b3d9e');
+    S.poly([[a.zNose-.5,-.40],[a.zTail+6,-.40],[a.zTail+6,-.52],[a.zNose-.5,-.52]],'#60b8ff');
+    S.windows(z0-1,a.zTail+8,.24,.55,.28,.40,[]);
+    S.text('RM',side>0?z0:z0-(acId==='a380'?9:6.5),.42,acId==='a380'?2.2:1.5,
+      '900 {px}px Arial,sans-serif','#0b3d9e','left',0,1);
+    return S.c;
+  });
+}
+function rmFinCanvas(acId,side){
+  return cachedCanvas('rm-fin-'+acId+'-'+(side>0?'port':'stbd'),function(){
+    var geo=acId==='a380'?EK380_GEO:CI737_GEO;
+    var W=1024,H=acId==='a380'?900:1024;
+    return finCanvas(geo,side,W,H,function(g,X,Y,ppm,vp){
+      g.fillStyle='#0b3d9e';g.fillRect(0,0,W,H);
+      var f=geo.fin;
+      g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';
+      g.font='900 '+Math.round((f.y1-f.y0)*.30*vp)+'px Arial,sans-serif';
+      g.fillText('RM',X((f.z0+f.z1)/2),Y((f.y0+f.y1)/2));
+    });
+  });
+}
+/* 通用貼花幾何：機身曲面 patch + 尾翼平面 quad + extras(side) 平面貼花 */
+function buildPatchDecalPrims(a,geo,phi0,phi1,fusFn,finFn,extrasFn,profFn){
+  var prims=[];
+  [1,-1].forEach(function(side){
+    var b=new GeoBuilder(),zSeg=geo===EK380_GEO?96:72,pSeg=phi1>1.2?20:14,pts=[],uvs=[];
+    for(var i=0;i<=zSeg;i++){
+      var z=geo.zTail+(geo.zNose-geo.zTail)*i/zSeg,pr=profFn(z);
+      var rx=Math.max(pr.r,.02),ry=rx*(geo.ry/geo.rx);
+      pts.push([]);uvs.push([]);
+      for(var j=0;j<=pSeg;j++){
+        var phi=phi0+(phi1-phi0)*j/pSeg;
+        pts[i].push(previewToMain(a,
+          side*(rx+.035)*Math.cos(phi),pr.cy+(ry+.035)*Math.sin(phi),z));
+        var t=i/zSeg;
+        uvs[i].push([side>0?1-t:t,j/pSeg]);
+      }
+    }
+    for(var i2=0;i2<zSeg;i2++)for(var j2=0;j2<pSeg;j2++){
+      b.quad(pts[i2][j2],pts[i2+1][j2],pts[i2+1][j2+1],pts[i2][j2+1],
+        [255,255,255],[uvs[i2][j2],uvs[i2+1][j2],uvs[i2+1][j2+1],uvs[i2][j2+1]]);
+    }
+    prims.push(addPrimitive(b,Cesium.Matrix4.IDENTITY,true,null,
+      decalAppearance(fusFn(side))));
+    var f=geo.fin,fb=new GeoBuilder(),fx=side*(f.x+.03);
+    var corners=[[f.z1,f.y0],[f.z0,f.y0],[f.z0,f.y1],[f.z1,f.y1]];
+    var fpts=corners.map(function(c){return previewToMain(a,fx,c[1],c[0]);});
+    var fuv=corners.map(function(c){
+      var t=(c[0]-f.z0)/(f.z1-f.z0);
+      return [side>0?1-t:t,(c[1]-f.y0)/(f.y1-f.y0)];
+    });
+    fb.quad(fpts[0],fpts[1],fpts[2],fpts[3],[255,255,255],fuv);
+    prims.push(addPrimitive(fb,Cesium.Matrix4.IDENTITY,true,null,
+      decalAppearance(finFn(side))));
+    if(extrasFn)extrasFn(side).forEach(function(p){prims.push(p);});
+  });
+  return prims;
+}
+function build737LiveryPrims(a,id){
+  var fus=id==='ana737'?anaFuselageCanvas:(id==='wn737'?wnFuselageCanvas:frFuselageCanvas);
+  var fin=id==='ana737'?anaFinCanvas:(id==='wn737'?wnFinCanvas:frFinCanvas);
+  return buildPatchDecalPrims(a,CI737_GEO,-1.4,1.4,fus,fin,function(side){
+    if(id==='ana737')return [];
+    return [flatPreviewQuad(a,side,engineDecal737(id),side*5.78,1.92,-11.15,
+      2.45,id==='wn737'?.62:1.22)];
+  },ciProfAt);
+}
+function build380LiveryPrims(a,id){
+  if(id==='lh380')
+    return buildPatchDecalPrims(a,EK380_GEO,-1.05,1.05,
+      lhFuselageCanvas,lhFinCanvas,null,ekProfAt);
+  return buildPatchDecalPrims(a,EK380_GEO,-1.05,1.05,
+    sqFuselageCanvas,sqFinCanvas,function(side){
+      var logo=sqEngineLogoCanvas(),bird=sqWingletLogoCanvas();
+      return [
+        flatPreviewQuad(a,side,logo,side*(14.5+1.92),3.3,-20.5,1.35,1.0),
+        flatPreviewQuad(a,side,logo,side*(25.1+1.92),4.6,-28.6,1.35,1.0),
+        /* 翼尖圍籬金鳥（外側面；深藍圍籬本體由 wingletColor 上色，只塗圍籬） */
+        flatPreviewQuad(a,side,bird,side*39.56,7.85,-43.35,2.6,1.95)
+      ];
+    },ekProfAt);
+}
+/* 選機 3D 預覽 bridge：module 腳本讀目前機型/塗裝、模型來源、canvas 與顏色。
+   預覽與遊戲共用同一組 canvas，看到的塗裝就是進遊戲穿的。 */
+function liveryCanvasFor(acId,lvId,side,kind){
+  var key=lvId;
+  if(key==='rm')return kind==='fin'?rmFinCanvas(acId,side):rmFuselageCanvas(acId,side);
+  var fus={ci:ciFuselageCanvas,ek:ekFuselageCanvas,ana:anaFuselageCanvas,
+    wn:wnFuselageCanvas,fr:frFuselageCanvas,lh:lhFuselageCanvas,sq:sqFuselageCanvas};
+  var fin={ci:ciFinCanvas,ek:ekFinCanvas,ana:anaFinCanvas,
+    wn:wnFinCanvas,fr:frFinCanvas,lh:lhFinCanvas,sq:sqFinCanvas};
+  var fn=kind==='fin'?fin[key]:fus[key];
+  return fn?fn(side):null;
+}
+function liveryExtrasFor(acId,lvId){
+  /* 平面貼花清單（預覽座標）：{canvas,w,h,x,y,z,side}，x 為帶正負號的側向位置 */
+  var out=[];
+  [1,-1].forEach(function(side){
+    if(lvId==='ek'){
+      out.push({canvas:ekEngineLogoCanvas(),w:2.2,h:1.65,x:side*(14.5+1.92),y:3.3,z:-20.5,side:side});
+      out.push({canvas:ekEngineLogoCanvas(),w:2.2,h:1.65,x:side*(25.1+1.92),y:4.6,z:-28.6,side:side});
+      out.push({canvas:ekWingletLogoCanvas(),w:3.2,h:1.6,x:side*39.56,y:7.85,z:-43.35,side:side});
+    }else if(lvId==='wn'||lvId==='fr'){
+      out.push({canvas:engineDecal737(lvId+'737'),w:2.45,h:lvId==='wn'?.62:1.22,
+        x:side*5.78,y:1.92,z:-11.15,side:side});
+    }else if(lvId==='sq'){
+      out.push({canvas:sqEngineLogoCanvas(),w:1.35,h:1.0,x:side*(14.5+1.92),y:3.3,z:-20.5,side:side});
+      out.push({canvas:sqEngineLogoCanvas(),w:1.35,h:1.0,x:side*(25.1+1.92),y:4.6,z:-28.6,side:side});
+      out.push({canvas:sqWingletLogoCanvas(),w:2.6,h:1.95,x:side*39.56,y:7.85,z:-43.35,side:side});
+    }
+  });
+  return out;
+}
+window.RMLivery={
+  state:function(){
+    var pickerOpen=document.getElementById('aircraftOverlay').classList.contains('open');
+    var a=(pickerOpen&&previewFocusId&&aircraftById[previewFocusId])?
+      aircraftById[previewFocusId]:currentAircraft();
+    var lv=currentLivery(a);
+    return {aircraft:a.id,aircraftName:a.name,livery:lv?lv.id:'rm',
+      liveryName:lv?lv.name:'RM 自家',started:setupStarted,
+      pickerOpen:pickerOpen,
+      setupVisible:document.getElementById('setupOverlay').style.display!=='none'};
+  },
+  urls:function(acId){return aircraftUrls(aircraftById[acId]);},
+  geo:function(acId){return acId==='a380'?EK380_GEO:CI737_GEO;},
+  phiRange:function(acId,lvId){
+    return (acId==='b738'&&(lvId==='ana'||lvId==='wn'||lvId==='fr'))?[-1.4,1.4]:[-1.05,1.05];
+  },
+  colors:function(acId,lvId){
+    var list=LIVERIES[acId]||[];
+    for(var i=0;i<list.length;i++)if(list[i].id===lvId)
+      return {tail:list[i].tailHex,engine:list[i].engineHex,
+        winglet:list[i].wingletHex,fuselage:list[i].fuselageHex};
+    return {tail:'#0b3d9e',engine:'#0b3d9e',winglet:'#60b8ff',fuselage:'#ffffff'};
+  },
+  canvas:liveryCanvasFor,
+  extras:liveryExtrasFor,
+  getBuffer:function(acId){return aircraftBufferCache[acId]||null;},
+  setBuffer:function(acId,buf){
+    if(buf&&!aircraftBufferCache[acId])aircraftBufferCache[acId]=buf;
+  }
+};
+function syncLiveryPreview(){
+  if(window.__liveryPreviewSync)window.__liveryPreviewSync();
+}
+
 function buildAircraftDecals(a){
   decalPrims.forEach(function(p){scene.primitives.remove(p);});
   decalPrims=[];
@@ -3762,8 +4677,13 @@ function buildAircraftDecals(a){
   burnerPrim=removePrim(burnerPrim);
   if(a.kind==='airliner'){
     var lv=currentLivery(a);
-    decalPrims=(lv&&lv.decals==='ci737')?buildCiDecalPrims(a):
-      (lv&&lv.decals==='ek380')?buildEkDecalPrims(a):buildRmDecalPrims(a);
+    decalPrims=!lv?buildRmDecalPrims(a):
+      lv.decals==='ci737'?buildCiDecalPrims(a):
+      lv.decals==='ek380'?buildEkDecalPrims(a):
+      (lv.decals==='ana737'||lv.decals==='wn737'||lv.decals==='fr737')?
+        build737LiveryPrims(a,lv.decals):
+      (lv.decals==='lh380'||lv.decals==='sq380')?
+        build380LiveryPrims(a,lv.decals):buildRmDecalPrims(a);
   }
   if(a.id==='f16'){
     var fb=new GeoBuilder(),seg=18;
@@ -3847,7 +4767,7 @@ function animateAircraftParts(dt){
   if(!aircraftModel||aircraftModelFor!==a.id)return;
   var sx=state._sx||0,sy=state._sy||0;
   if(a.kind==='airliner'){
-    rotorAngle+=dt*(2+(state.spool!==undefined?state.spool:state.throttle)*55);
+    rotorAngle+=dt*((state.engines&&state.engines[0]?state.engines[0].n1/100:0.2)*57);
     var names=Object.keys(aircraftHinges);
     names.forEach(function(name){
       var ex=aircraftHinges[name];
@@ -3863,7 +4783,8 @@ function animateAircraftParts(dt){
       else if(name==='rudder')angle=(state.rudder||0)*0.42;
       else if(/^flap_/.test(name))angle=-state.flap*0.72; // positive=trailing up
       else if(/^spoiler_/.test(name))
-        angle=(state.brake&&!state.onGround?0.75:(Math.abs(sx)>0.25?Math.abs(sx)*0.28:0))*
+        angle=((state.onGround&&(state.reverse>0.1||state.derotating))?0.85:
+          (state.brake&&!state.onGround?0.75:(Math.abs(sx)>0.25?Math.abs(sx)*0.28:0)))*
           ((/^spoiler_L/.test(name)&&sx>0)||(/^spoiler_R/.test(name)&&sx<0)?1:0.25);
       else return;
       if(positive==='trailing_edge_down')angle=-angle;
@@ -3955,6 +4876,7 @@ window.addEventListener('keyup',function(e){keys[e.code]=false;});
 // ---- v6.2 真機 HUD（綠色符號，Canvas 自繪）+ V1/Vr/V2 + 超速警告 ----
 // 單位：全站統一 knots + ft（HUD 速度/高度帶與底部小字一致）。
 var hudOn=true;
+var pfdOn=true; // v6.5 PFD/ND 儀表（選單可開關）
 var overspeedState={level:0,limitKt:340,overKt:0}; // 0 正常 1 接近 2 超速
 var vCall={v1At:0,vrAt:0};
 function vSpeeds(){
@@ -4138,6 +5060,136 @@ function drawHUD(){
     c.fillText('接近超速（限制 '+lim+' kt）',cx,cy-92);
   }
   c.shadowBlur=0;c.textAlign='left';
+  if(pfdOn)drawPfdNd(c,W,H);
+}
+// ---- v6.5 PFD 姿態儀 + ND 導航顯示（半透明貼邊，不擋中央視野）----
+function drawPfdNd(c,W,H){
+  var a=currentAircraft();
+  var kt=state.speed*1.94384;
+  var altFt=Math.max(0,(state.pos.z-GROUND)*3.28084);
+  var vsFpm=Math.round((state.vspeed||0)*196.85);
+  function panel(x,y,w,h){
+    c.fillStyle='rgba(6,12,22,0.62)';c.strokeStyle='rgba(255,255,255,0.28)';
+    c.lineWidth=1;c.beginPath();
+    if(c.roundRect)c.roundRect(x,y,w,h,10);else c.rect(x,y,w,h);
+    c.fill();c.stroke();
+  }
+  // PFD：左下搖桿右側
+  var pw=Math.min(224,W*0.27),ph=130,px=206,py=H-ph-46;
+  if(W<760){pw=196;px=200;}
+  panel(px,py,pw,ph);
+  c.save();c.beginPath();c.rect(px+4,py+4,pw-8,ph-8);c.clip();
+  var cx=px+pw/2,cy=py+ph/2-6,ppd=2.6;
+  // 姿態球：天空/地面隨 pitch/roll
+  c.save();c.translate(cx,cy);c.rotate(-state.roll*DEG);
+  var horizonY=state.pitch*ppd;
+  c.fillStyle='rgba(38,110,190,0.85)';
+  c.fillRect(-pw,-ph+horizonY,pw*2,ph-horizonY+40);
+  c.fillStyle='rgba(122,82,40,0.9)';
+  c.fillRect(-pw,horizonY,pw*2,ph);
+  c.strokeStyle='#fff';c.lineWidth=2;
+  c.beginPath();c.moveTo(-pw,horizonY);c.lineTo(pw,horizonY);c.stroke();
+  c.lineWidth=1.2;c.font='600 9px ui-monospace,monospace';c.fillStyle='#fff';
+  [-20,-10,10,20].forEach(function(ang){
+    var y=horizonY-ang*ppd,w=ang%20===0?34:22;
+    c.beginPath();c.moveTo(-w,y);c.lineTo(-8,y);c.moveTo(8,y);c.lineTo(w,y);c.stroke();
+    c.textAlign='right';c.fillText(Math.abs(ang),-w-3,y+3);
+    c.textAlign='left';c.fillText(Math.abs(ang),w+3,y+3);
+  });
+  c.restore();
+  // 固定飛機符號 + bank 指針
+  c.strokeStyle='#ffd23e';c.lineWidth=3;c.lineCap='round';
+  c.beginPath();c.moveTo(cx-42,cy);c.lineTo(cx-14,cy);c.lineTo(cx-14,cy+7);
+  c.moveTo(cx+42,cy);c.lineTo(cx+14,cy);c.lineTo(cx+14,cy+7);c.stroke();
+  c.fillStyle='#ffd23e';c.beginPath();c.arc(cx,cy,3,0,7);c.fill();
+  var br=(state.roll-90)*DEG;
+  c.beginPath();
+  c.moveTo(cx+Math.cos(br)*52,cy+Math.sin(br)*52);
+  c.lineTo(cx+Math.cos(br-0.09)*42,cy+Math.sin(br-0.09)*42);
+  c.lineTo(cx+Math.cos(br+0.09)*42,cy+Math.sin(br+0.09)*42);
+  c.closePath();c.fill();
+  // 速度帶（左）/高度帶（右）
+  function tape(x,val,step,pxPer,fmt){
+    c.fillStyle='rgba(0,0,0,0.45)';c.fillRect(x-24,py+16,48,ph-44);
+    c.font='600 9.5px ui-monospace,monospace';c.fillStyle='#dfe7ee';c.textAlign='center';
+    var start=Math.floor((val-step*3)/step)*step;
+    for(var v=start;v<val+step*3.2;v+=step){
+      if(v<0)continue;
+      var y=cy-(v-val)*pxPer;
+      if(y<py+20||y>py+ph-32||Math.abs(y-cy)<15)continue;
+      c.fillText(fmt(v),x,y+3);
+      c.strokeStyle='rgba(255,255,255,0.6)';c.lineWidth=1;
+      c.beginPath();c.moveTo(x+18,y);c.lineTo(x+24,y);c.stroke();
+    }
+    c.strokeStyle='#fff';c.lineWidth=1.6;c.strokeRect(x-24,cy-11,48,22);
+    c.fillStyle='#000';c.fillRect(x-23,cy-10,46,20);
+    c.fillStyle='#7ee787';c.font='700 13px ui-monospace,monospace';
+    c.fillText(fmt(Math.round(val)),x,cy+4.5);
+  }
+  tape(px+32,kt,20,0.85,function(v){return v;});
+  tape(px+pw-32,altFt,100,0.16,function(v){return v;});
+  // 底部航向 + VS + N1/REV
+  c.fillStyle='rgba(0,0,0,0.5)';c.fillRect(px+pw/2-52,py+ph-24,104,18);
+  c.fillStyle='#7ee787';c.font='700 11.5px ui-monospace,monospace';c.textAlign='center';
+  c.fillText('HDG '+String(Math.round(state.heading)%360).padStart(3,'0')+
+    '  VS '+(vsFpm>=0?'+':'')+vsFpm,cx,py+ph-11);
+  c.textAlign='left';c.font='700 10px ui-monospace,monospace';
+  var n1=state.engines&&state.engines[0]?state.engines[0].n1:0;
+  c.fillStyle=state.enginesOn?'#7ee787':'#ff6b6b';
+  c.fillText('N1 '+n1.toFixed(0)+'%',px+8,py+15);
+  if(state.reverse>0.08){c.fillStyle='#ff6b6b';
+    c.fillText('REV',px+64,py+15);}
+  c.textAlign='right';c.fillStyle='#dfe7ee';
+  c.fillText('FLAP '+vSpeeds().flapLabel+' '+(state.gear>0.5?'GEAR DN':'GEAR UP'),px+pw-8,py+15);
+  c.restore();
+  // ND：右側小地圖上方，航向朝上、附近機場方位/距離
+  var nd=112,nx=W-nd-72,ny=Math.max(96,H-nd-192);
+  panel(nx,ny,nd,nd);
+  var ncx=nx+nd/2,ncy=ny+nd/2+6,nr=nd/2-16;
+  c.save();c.beginPath();c.rect(nx+3,ny+3,nd-6,nd-6);c.clip();
+  c.strokeStyle='rgba(255,255,255,0.35)';c.lineWidth=1;
+  [0.5,1].forEach(function(f){
+    c.beginPath();c.arc(ncx,ncy,nr*f,0,7);c.stroke();});
+  c.font='600 8.5px ui-monospace,monospace';c.fillStyle='rgba(255,255,255,0.65)';
+  c.textAlign='left';c.fillText('10',ncx+3,ncy-nr*0.5+3);
+  c.fillText('20nm',ncx+3,ncy-nr+9);
+  // 羅盤刻度（航向朝上）
+  c.fillStyle='#dfe7ee';c.font='700 10px ui-monospace,monospace';c.textAlign='center';
+  for(var d=0;d<360;d+=30){
+    var rel=(d-state.heading)*DEG;
+    var x1=ncx+Math.sin(rel)*nr,y1=ncy-Math.cos(rel)*nr;
+    var x2=ncx+Math.sin(rel)*(nr-6),y2=ncy-Math.cos(rel)*(nr-6);
+    c.strokeStyle='rgba(255,255,255,0.7)';
+    c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();
+    if(d%90===0)c.fillText(d===0?'N':d===90?'E':d===180?'S':'W',
+      ncx+Math.sin(rel)*(nr-13),ncy-Math.cos(rel)*(nr-13)+3.5);
+  }
+  // 附近機場（40nm 內，方位/距離）
+  if(typeof AIRPORTS!=='undefined'&&airportsLoaded&&state.pos){
+    var ll=enuToLatLon(state.pos),shown=0;
+    var near=AIRPORTS.map(function(ap){
+      var dx=(ap.lon-ll.lon)*111320*Math.cos(ll.lat*DEG),dy=(ap.lat-ll.lat)*KY;
+      return {ap:ap,dx:dx,dy:dy,dist:Math.hypot(dx,dy)};
+    }).filter(function(o){return o.dist<74000;})
+      .sort(function(x,y){return x.dist-y.dist;}).slice(0,6);
+    near.forEach(function(o){
+      var brg=Math.atan2(o.dx,o.dy)/DEG;
+      var rel2=(brg-state.heading)*DEG;
+      var rr=Math.min(nr-4,o.dist/1852/20*nr);
+      var x=ncx+Math.sin(rel2)*rr,y=ncy-Math.cos(rel2)*rr;
+      c.fillStyle='#f0a832';c.beginPath();c.arc(x,y,3,0,7);c.fill();
+      c.fillStyle='#ffd98a';c.font='700 8.5px ui-monospace,monospace';c.textAlign='left';
+      c.fillText((o.ap.icao||o.ap.id)+' '+(o.dist/1852).toFixed(0),x+5,y+3);
+      shown++;
+    });
+  }
+  // 本機符號
+  c.fillStyle='#7ee787';c.beginPath();
+  c.moveTo(ncx,ncy-9);c.lineTo(ncx+6,ncy+7);c.lineTo(ncx,ncy+3);
+  c.lineTo(ncx-6,ncy+7);c.closePath();c.fill();
+  c.fillStyle='#7ee787';c.font='700 11px ui-monospace,monospace';c.textAlign='center';
+  c.fillText(String(Math.round(state.heading)%360).padStart(3,'0')+'°',ncx,ny+14);
+  c.restore();
 }
 
 
@@ -4208,11 +5260,35 @@ function updateBankAngleWarning(){
     }
   }
 }
+// GPWS 高度喊話：500/100/50/40/30/20/10/5 ft，下降通過各喊一次，靜音連動
+var gpwsAlt={thresholds:[500,100,50,40,30,20,10,5],
+  words:{500:'Five hundred',100:'One hundred',50:'Fifty',40:'Forty',
+    30:'Thirty',20:'Twenty',10:'Ten',5:'Five'},
+  armed:false,fired:[],count:0,lastAglFt:null};
+function gpwsAltReset(){gpwsAlt.armed=false;gpwsAlt.fired=[];gpwsAlt.lastAglFt=null;}
+function updateGpwsAltitude(){
+  ensureFlightState();
+  var aglFt=Math.max(0,(state.pos.z-GROUND-currentAircraft().groundOffset)*3.28084);
+  if(state.onGround||state.crashed){gpwsAlt.lastAglFt=aglFt;return;}
+  if(aglFt>550&&!gpwsAlt.armed){gpwsAlt.armed=true;gpwsAlt.fired=[];}
+  var descending=(state.vspeed||0)<0.1; // flare 浮著緩降也要喊到 5ft
+  if(gpwsAlt.armed&&descending&&gpwsAlt.lastAglFt!==null){
+    gpwsAlt.thresholds.forEach(function(th){
+      if(gpwsAlt.lastAglFt>th&&aglFt<=th&&gpwsAlt.fired.indexOf(th)<0){
+        gpwsAlt.fired.push(th);gpwsAlt.count++;
+        speakCallout(gpwsAlt.words[th],{rate:1.12});
+      }
+    });
+  }
+  gpwsAlt.lastAglFt=aglFt;
+}
 function updateCallouts(){
   updateBankAngleWarning();
+  updateGpwsAltitude();
   if(!state.onGround)return;
   var vs=vSpeeds(),kt=state.speed*1.94384;
   if(state.speed<5){vCall.v1At=0;vCall.vrAt=0;return;}
+  if(state.throttle<0.5||state.spool<0.5)return; // 落地滑跑不喊 V1/Rotate，只限起飛加速
   if(kt>=vs.v1&&!vCall.v1At){vCall.v1At=performance.now();speakCallout('V1');}
   if(kt>=vs.vr&&!vCall.vrAt){vCall.vrAt=performance.now();speakCallout('Rotate');}
 }
@@ -4287,6 +5363,16 @@ document.getElementById('btnView').addEventListener('click',cycleView);
 document.getElementById('btnHud').addEventListener('click',function(){
   hudOn=!hudOn;this.textContent='HUD 儀表：'+(hudOn?'開':'關');
   this.classList.toggle('on',hudOn);
+});
+document.getElementById('btnPfd').addEventListener('click',function(){
+  pfdOn=!pfdOn;this.textContent='PFD/ND 儀表：'+(pfdOn?'開':'關');
+  this.classList.toggle('on',pfdOn);
+});
+window.addEventListener('keydown',function(e){
+  if(e.code==='KeyR'&&setupStarted&&loadState.entered)toggleReverse();
+});
+document.getElementById('btnReverse').addEventListener('click',function(){
+  ensureAudio();toggleReverse();
 });
 document.getElementById('btnMiniMap').addEventListener('click',function(){
   miniOn=!miniOn;this.textContent='小地圖：'+(miniOn?'開':'關');
@@ -4565,6 +5651,7 @@ function loop(now){
   updatePlaneAndCamera(dt);
   updateAudio();
   updateCallouts();
+  if(state.onGround&&!state.enginesOn)updateEnginePanel();
   drawHUD();
   updateMiniMap(now);
   window.__RMFS__.buildings=streamStats.buildingsNow;
@@ -4960,21 +6047,53 @@ function beginTeleportLoading(label,airportNeeded){
   showLoading({reset:true,title:'RM 飛行模擬',sub:label,buttons:true});
   document.getElementById('startBtn').textContent='載入中…';
 }
-function teleportToAirport(a){
-  if(!a||!a.rwy.length)return;
-  var rwy=a.rwy.slice().sort(function(x,y){return (y.len||0)-(x.len||0);})[0];
-  spawnInfo={type:'airport',airport:a,rwy:rwy};
-  closeMap();
-  beginTeleportLoading(a.icao+' '+(a.city||a.name)+' · 跑道 '+rwy.le+' 起飛',true);
+var spawnMode='runway';   // runway | near（3nm/1500ft）| far（10nm/3000ft）
+var engineStartMode='on'; // on 引擎已啟動 | cold 冷艙啟動（只限跑道起飛）
+function spawnAtAirport(a,rwy,mode){
+  // 每個機場都適用：對準最長跑道。near/far 在跑道頭外空中、襟翼/起落架就緒。
   setOrigin(a.lat,a.lon,false);
   var thr=toENU(rwy.leLat,rwy.leLon,0);
-  var hdg=rwy.hdg*DEG;
-  state={pos:new Cesium.Cartesian3(thr.x+Math.sin(hdg)*180,
-      thr.y+Math.cos(hdg)*180,GROUND+aircraftGroundOffset()),
-    heading:rwy.hdg,pitch:0,roll:0,speed:0,throttle:0,stickX:0,stickY:0,
-    onGround:true,crashed:false,vspeed:0};
-  camPos=null;resetControlState();updateThrottleUI();hideMsg();
-  if(currentAircraft().kind==='balloon'){
+  var hdg=rwy.hdg*DEG,ac=currentAircraft();
+  resetControlState();
+  if(mode==='near'||mode==='far'){
+    var dist=mode==='near'?3*1852:10*1852;
+    var altFt=mode==='near'?1500:3000;
+    var vref=(ac.vrefKt||142)+5;
+    state={pos:new Cesium.Cartesian3(thr.x-Math.sin(hdg)*dist,
+        thr.y-Math.cos(hdg)*dist,GROUND+altFt/3.28084),
+      heading:rwy.hdg,pitch:2.5,roll:0,speed:vref/1.94384,throttle:0.45,
+      stickX:0,stickY:0,onGround:false,crashed:false,vspeed:0,gamma:-3};
+    syncAttitudeFromEuler(true);setVelocityFromHeadingGamma();
+    ensureFlightState();
+    state.flapTarget=ac.id==='a380'?3:Math.min(4,(ac.flapDetents||[]).length-1);
+    state.flap=(ac.flapDetents[state.flapTarget].deg)/40;
+    state.gear=1;state.gearTarget=1;state.spool=0.45;
+    state.autobrake='2';
+    setEngines(true);
+    if(typeof gpwsAlt!=='undefined'){gpwsAlt.armed=true;gpwsAlt.fired=[];}
+  }else{
+    state={pos:new Cesium.Cartesian3(thr.x+Math.sin(hdg)*180,
+        thr.y+Math.cos(hdg)*180,GROUND+aircraftGroundOffset()),
+      heading:rwy.hdg,pitch:0,roll:0,speed:0,throttle:0,stickX:0,stickY:0,
+      onGround:true,crashed:false,vspeed:0,gamma:0};
+    syncAttitudeFromEuler(true);state.vel={x:0,y:0,z:0};
+    ensureFlightState();
+    setEngines(engineStartMode!=='cold');
+  }
+  camPos=null;updateThrottleUI();updateFlightControlUI();hideMsg();
+  updateEnginePanel();
+}
+function teleportToAirport(a,mode){
+  if(!a||!a.rwy.length)return;
+  mode=mode||spawnMode||'runway';
+  var rwy=a.rwy.slice().sort(function(x,y){return (y.len||0)-(x.len||0);})[0];
+  spawnInfo={type:'airport',airport:a,rwy:rwy,mode:mode};
+  closeMap();
+  var modeLabel=mode==='near'?'近距離進場 3nm':mode==='far'?'遠距離進場 10nm':
+    '跑道 '+rwy.le+' 起飛';
+  beginTeleportLoading(a.icao+' '+(a.city||a.name)+' · '+modeLabel,true);
+  spawnAtAirport(a,rwy,mode);
+  if(currentAircraft().kind==='balloon'&&mode==='runway'){
     state.pos.z=GROUND+260;state.onGround=false;state.speed=6;state.throttle=0.45;
     updateThrottleUI();
   }
@@ -5182,13 +6301,27 @@ document.getElementById('mapSearch').addEventListener('input',function(e){
 
 // ---- v6 開場流程：選飛機 + 生成地點 -> 按開始 -> 動畫載入生成 -> 進場 ----
 var setupDest={type:'airport',code:'RCSS',label:'松山 RCSS'};
+function spawnModeLabel(){
+  return spawnMode==='near'?'近距離進場':spawnMode==='far'?'遠距離進場':'跑道起飛';
+}
 function setupDestText(){
   if(setupDest.type==='airport'){
     var a=setupDest.airport||airportByCode[setupDest.code];
-    return '生成地點：'+(a?(a.icao+' '+(a.city||a.name)+' 跑道起飛')
-      :(setupDest.label||setupDest.code)+' 跑道起飛');
+    return '生成地點：'+(a?(a.icao+' '+(a.city||a.name)+' '+spawnModeLabel())
+      :(setupDest.label||setupDest.code)+' '+spawnModeLabel())+
+      (spawnMode==='runway'&&engineStartMode==='cold'?' · 冷艙啟動':'');
   }
   return '生成地點：'+(setupDest.name||'目的地')+' 上空';
+}
+function updateSetupOptions(){
+  document.querySelectorAll('#setupModeRow .setupOpt[data-mode]').forEach(function(b){
+    b.classList.toggle('selected',b.dataset.mode===spawnMode);});
+  document.querySelectorAll('#setupModeRow .setupOpt[data-engine]').forEach(function(b){
+    b.classList.toggle('selected',b.dataset.engine===engineStartMode);
+    b.disabled=spawnMode!=='runway'; // 進場模式引擎必須已啟動
+  });
+  document.getElementById('setupDestLabel').textContent=setupDestText();
+  updateSetupStartLabel();
 }
 function setSetupDest(dest){
   setupDest=dest;
@@ -5202,32 +6335,12 @@ function setSetupDest(dest){
 function updateSetupStartLabel(){
   var a=currentAircraft();
   document.getElementById('setupStart').textContent=
-    '開始飛行 · '+a.short+' · '+setupDestText().replace('生成地點：','').replace(' 跑道起飛','');
+    '開始飛行 · '+a.short+' · '+setupDestText().replace('生成地點：','');
 }
 function buildSetup(){
   var grid=document.getElementById('setupAircraft');grid.innerHTML='';
   AIRCRAFT.filter(function(a){return a.enabled;}).forEach(function(a){
-    var btn=document.createElement('button');
-    btn.className='aircraftCard'+(a.id===currentAircraftId?' selected':'');
-    btn.dataset.id=a.id;
-    var img=document.createElement('img');img.src=a.img;img.alt=a.name;
-    var b=document.createElement('b');b.textContent=a.name;
-    var d=document.createElement('span');d.textContent=a.desc;
-    var sp=document.createElement('span');sp.textContent=a.spec;
-    var em=document.createElement('em');
-    var clv=currentLivery(a);
-    em.textContent='模型 '+a.sizeMB.toFixed(1)+' MB'+(clv?' · '+clv.name+'塗裝':'');
-    btn.appendChild(img);btn.appendChild(b);btn.appendChild(d);
-    btn.appendChild(sp);btn.appendChild(em);
-    btn.addEventListener('click',function(){
-      currentAircraftId=a.id;
-      if(state.pos&&state.onGround)state.pos.z=GROUND+aircraftGroundOffset();
-      resetControlState();updateAircraftUI();updateCredit();
-      grid.querySelectorAll('.aircraftCard').forEach(function(c){
-        c.classList.toggle('selected',c.dataset.id===a.id);});
-      updateSetupStartLabel();
-    });
-    grid.appendChild(btn);
+    grid.appendChild(buildAircraftCard(a,'setup'));
   });
   var row=document.getElementById('setupPresets');row.innerHTML='';
   PRESETS.forEach(function(pr){
@@ -5237,8 +6350,21 @@ function buildSetup(){
       setSetupDest({type:'airport',code:pr.code,label:pr.label});});
     row.appendChild(btn);
   });
-  renderLiveryRows(); // 塗裝列 + setupCredits 依目前塗裝更新
+  renderLiveryRows(); // 卡內塗裝按鈕 + setupCredits 依目前塗裝更新
+  document.querySelectorAll('#setupModeRow .setupOpt[data-mode]').forEach(function(b){
+    b.addEventListener('click',function(){
+      spawnMode=b.dataset.mode;
+      if(spawnMode!=='runway')engineStartMode='on';
+      updateSetupOptions();
+    });
+  });
+  document.querySelectorAll('#setupModeRow .setupOpt[data-engine]').forEach(function(b){
+    b.addEventListener('click',function(){
+      engineStartMode=b.dataset.engine;updateSetupOptions();
+    });
+  });
   setSetupDest(setupDest);
+  updateSetupOptions();
 }
 document.getElementById('setupSearch').addEventListener('input',function(e){
   searchPlaces(e.target.value,'setup');
@@ -5254,6 +6380,7 @@ function startFromSetup(){
   if(setupStarted)return;
   setupStarted=true;
   document.getElementById('setupOverlay').style.display='none';
+  syncLiveryPreview(); // 開始飛行：停預覽渲染迴圈，不跟 Cesium 搶 FPS
   loadAircraftModel(currentAircraftId).catch(function(){});
   if(setupDest.type==='place'){
     teleportToPlace(setupDest.lat,setupDest.lon,setupDest.name);
@@ -5274,6 +6401,13 @@ function startFromSetup(){
 }
 document.getElementById('setupStart').addEventListener('click',function(){ensureAudio();startFromSetup();});
 buildSetup();
+/* 預覽 module（Three CDN）若載入失敗，6 秒後隱藏預覽區，不擋開始飛行 */
+setTimeout(function(){
+  if(!window.__liveryPreviewReady){
+    var pv=document.getElementById('liveryPreview');
+    if(pv)pv.classList.add('previewHidden');
+  }
+},6000);
 
 // ---- 自動化驗證 API（截圖腳本用）----
 window.__RMFS__={
@@ -5340,6 +6474,10 @@ window.__RMFS__={
     stage:document.getElementById('loadStage').textContent};},
   selectAircraft:function(id){return selectAircraft(id);},
   selectLivery:function(id){return selectLivery(id);},
+  liveryPreview:function(){
+    return window.__liveryPreviewState?window.__liveryPreviewState():
+      {running:false,frames:0,key:'',failed:false,slot:'none'};
+  },
   livery:function(){var lv=currentLivery();return {id:lv?lv.id:null,
     name:lv?lv.name:null,selection:Object.assign({},liverySelection),
     options:liveriesFor(currentAircraft()).map(function(x){return x.id;}),
@@ -5386,7 +6524,27 @@ window.__RMFS__={
       var rec=getAircraftNode(n);
       out[n]=rec?{show:rec.node.show,matrix:Array.from(rec.node.matrix).map(function(v){return +v.toFixed(3);})}:null;});
     return out;},
+  engines:function(){ensureFlightState();return {enginesOn:state.enginesOn,
+    apuOn:state.apuOn,apuStarting:state.apuStarting,
+    engines:state.engines.map(function(e){return {state:e.state,
+      n1:+e.n1.toFixed(1),n2:+e.n2.toFixed(1)};}),
+    panelOpen:document.getElementById('enginePanel').classList.contains('open'),
+    spawnMode:spawnMode,engineStartMode:engineStartMode,
+    spawn:spawnInfo?{type:spawnInfo.type,mode:spawnInfo.mode||null,
+      airport:spawnInfo.airport?spawnInfo.airport.icao:null}:null};},
+  setSpawnMode:function(m){spawnMode=m;if(m!=='runway')engineStartMode='on';
+    updateSetupOptions();},
+  setEngineMode:function(m){engineStartMode=m;updateSetupOptions();},
+  startApu:startApu,startEngine:startEngine,setEngines:setEngines,
+  toggleReverse:toggleReverse,
+  reverseState:function(){return {reverse:state.reverse,
+    target:state.reverseTarget,prompted:state.reversePrompted,
+    touchdownVsFpm:state.touchdownVsFpm,derotating:state.derotating};},
+  pfd:function(){return {on:pfdOn,hudOn:hudOn};},
+  setPfd:function(v){pfdOn=!!v;
+    document.getElementById('btnPfd').textContent='PFD/ND 儀表：'+(pfdOn?'開':'關');},
   callout:function(){return {last:lastCallout,v1At:vCall.v1At,vrAt:vCall.vrAt,
+    gpwsAlt:{armed:gpwsAlt.armed,fired:gpwsAlt.fired.slice(),count:gpwsAlt.count},
     bankWarn:{active:bankWarn.active,count:bankWarn.count,bank:bankWarn.bank,
       thresholds:bankWarn.thresholds.slice(),armed:bankWarn.armed.slice(),
       fired:bankWarn.fired.slice(),muted:audioState.muted,
@@ -5485,6 +6643,295 @@ window.__RMFS__={
     }
   });
 })();
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+/* ===== 選機/選塗裝 3D 預覽（Three.js） =====
+   選哪台+哪個塗裝就跑出那台穿那個塗裝的模型；canvas 與遊戲共用（RMLivery bridge）。
+   開場 setup 與飛行中選機共用同一個預覽元件（DOM 搬移）；開始飛行後停渲染迴圈。 */
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const wrap=document.getElementById('liveryPreview');
+const stage=document.getElementById('liveryPreviewStage');
+const label=document.getElementById('liveryPreviewLabel');
+const loading=document.getElementById('liveryPreviewLoading');
+/* 預覽搬進展開中機型卡的 slot（開場/飛行中選機共用同一元件） */
+if(wrap&&stage&&window.RMLivery){
+  window.__liveryPreviewReady=true;
+  wrap.classList.remove('previewHidden');
+
+  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.12;
+  stage.appendChild(renderer.domElement);
+
+  const scene=new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xdfeaff,0x1a2436,1.55));
+  const sun=new THREE.DirectionalLight(0xffffff,2.7);
+  sun.position.set(55,80,45);scene.add(sun);
+  const rim=new THREE.DirectionalLight(0xf0a832,1.15);
+  rim.position.set(-60,26,-70);scene.add(rim);
+  const fill=new THREE.DirectionalLight(0x9fc2e8,.65);
+  fill.position.set(-70,30,55);scene.add(fill);
+
+  /* 停機坪：深色圓盤 + 跑道邊燈 + 中心線，機場夜感 */
+  const apron=new THREE.Group();scene.add(apron);
+  function buildApron(len){
+    while(apron.children.length){
+      const c=apron.children.pop();
+      c.geometry&&c.geometry.dispose();c.material&&c.material.dispose();
+      apron.remove(c);
+    }
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(len*.78,48),
+      new THREE.MeshStandardMaterial({color:0x101b2c,roughness:.92,metalness:.05}));
+    disc.rotation.x=-Math.PI/2;disc.position.set(0,-.03,-len*.36);apron.add(disc);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(len*.76,len*.78,64),
+      new THREE.MeshBasicMaterial({color:0xf0a832,transparent:true,opacity:.5}));
+    ring.rotation.x=-Math.PI/2;ring.position.set(0,-.015,-len*.36);apron.add(ring);
+    const strip=new THREE.Mesh(new THREE.PlaneGeometry(len*.16,len*1.5),
+      new THREE.MeshStandardMaterial({color:0x0a1220,roughness:.95}));
+    strip.rotation.x=-Math.PI/2;strip.position.set(0,-.02,-len*.36);apron.add(strip);
+    const lightGeo=new THREE.SphereGeometry(len*.006,8,8);
+    const lightMat=new THREE.MeshBasicMaterial({color:0xffd98a});
+    for(let i=0;i<15;i++){
+      const z=len*.34-i*len*.1;
+      [-1,1].forEach(s=>{
+        const m=new THREE.Mesh(lightGeo,lightMat);
+        m.position.set(s*len*.085,len*.006,z);apron.add(m);
+      });
+      const dash=new THREE.Mesh(new THREE.PlaneGeometry(len*.008,len*.045),
+        new THREE.MeshBasicMaterial({color:0xdfe7ee,transparent:true,opacity:.75}));
+      dash.rotation.x=-Math.PI/2;dash.position.set(0,-.01,z-len*.025);apron.add(dash);
+    }
+  }
+
+  const cam=new THREE.PerspectiveCamera(34,2,.1,3000);
+  const controls=new OrbitControls(cam,renderer.domElement);
+  controls.enablePan=false;controls.enableDamping=true;controls.dampingFactor=.08;
+  controls.autoRotate=true;controls.autoRotateSpeed=1.0;
+  controls.minPolarAngle=.55;controls.maxPolarAngle=1.52;
+  let idleTimer=null;
+  controls.addEventListener('start',()=>{
+    controls.autoRotate=false;
+    if(idleTimer)clearTimeout(idleTimer);
+  });
+  controls.addEventListener('end',()=>{
+    if(idleTimer)clearTimeout(idleTimer);
+    idleTimer=setTimeout(()=>{controls.autoRotate=true;},2600);
+  });
+
+  const loader=new GLTFLoader().setDRACOLoader(
+    new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/'));
+  const modelCache={};   /* aircraftId -> Promise<THREE.Group 原始模型> */
+  let currentGroup=null,currentKey='',running=false,rafId=0,frames=0,seq=0;
+  let failed=false;
+
+  function fetchBuffer(acId){
+    const cached=window.RMLivery.getBuffer(acId);
+    if(cached)return Promise.resolve(cached);
+    const urls=window.RMLivery.urls(acId);
+    let chain=Promise.reject(new Error('no url'));
+    urls.forEach(u=>{
+      chain=chain.catch(()=>fetch(u,{mode:'cors',cache:'force-cache'}).then(r=>{
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        return r.arrayBuffer();
+      }));
+    });
+    return chain.then(buf=>{window.RMLivery.setBuffer(acId,buf);return buf;});
+  }
+  function loadModel(acId){
+    if(!modelCache[acId]){
+      modelCache[acId]=fetchBuffer(acId).then(buf=>new Promise((resolve,reject)=>{
+        loader.parse(buf,'',gltf=>resolve(gltf.scene),reject);
+      }));
+      modelCache[acId].catch(()=>{delete modelCache[acId];});
+    }
+    return modelCache[acId];
+  }
+  function recolor(root,colors){
+    root.traverse(o=>{
+      if(!o.isMesh)return;
+      const names=[];let n=o;
+      while(n){if(n.name)names.push(n.name);n=n.parent;}
+      const path=names.join('/');
+      const mats=Array.isArray(o.material)?o.material:[o.material];
+      o.material=mats.map(m=>{
+        if(!m||m.name!=='paint_white')return m;
+        const c=m.clone();
+        if(/(^|\/)(fin|rudder)(\/|$)/.test(path))c.color.set(colors.tail);
+        else if(/engine_[LR]_\d/.test(path))c.color.set(colors.engine);
+        else if(/wing_[LR]/.test(path)&&o.name==='paint_white')c.color.set(colors.winglet);
+        else if(!/(gear|door)/.test(path))c.color.set(colors.fuselage);
+        c.roughness=.38;c.metalness=.05;
+        return c;
+      });
+      if(o.material.length===1)o.material=o.material[0];
+    });
+  }
+  function tex(canvas){
+    const t=new THREE.CanvasTexture(canvas);
+    t.anisotropy=8;t.colorSpace=THREE.SRGBColorSpace;return t;
+  }
+  function decalMat(canvas){
+    return new THREE.MeshStandardMaterial({map:tex(canvas),transparent:true,
+      roughness:.42,metalness:.05,polygonOffset:true,polygonOffsetFactor:-2,
+      depthWrite:false,side:THREE.DoubleSide});
+  }
+  function profAt(geo,z){
+    const p=geo.profile;
+    if(z>=p[0][0])return{r:p[0][1],cy:p[0][2]};
+    for(let i=1;i<p.length;i++){
+      if(z>=p[i][0]){
+        const t=(z-p[i][0])/(p[i-1][0]-p[i][0]);
+        return{r:p[i][1]+(p[i-1][1]-p[i][1])*t,cy:p[i][2]+(p[i-1][2]-p[i][2])*t};
+      }
+    }
+    const l=p[p.length-1];return{r:l[1],cy:l[2]};
+  }
+  function buildDecals(acId,lvId){
+    const geo=window.RMLivery.geo(acId);
+    const range=window.RMLivery.phiRange(acId,lvId);
+    const phi0=range[0],phi1=range[1];
+    const g=new THREE.Group();
+    [1,-1].forEach(side=>{
+      /* 機身曲面 patch */
+      const zSeg=72,pSeg=phi1>1.2?20:14,pos=[],uv=[],idx=[];
+      for(let i=0;i<=zSeg;i++){
+        const z=geo.zTail+(geo.zNose-geo.zTail)*i/zSeg,pr=profAt(geo,z);
+        const rx=Math.max(pr.r,.02),ry=rx*(geo.ry/geo.rx);
+        for(let j=0;j<=pSeg;j++){
+          const phi=phi0+(phi1-phi0)*j/pSeg;
+          pos.push(side*(rx+.045)*Math.cos(phi),pr.cy+(ry+.045)*Math.sin(phi),z);
+          const t=i/zSeg;uv.push(side>0?1-t:t,j/pSeg);
+        }
+      }
+      for(let i=0;i<zSeg;i++)for(let j=0;j<pSeg;j++){
+        const A=i*(pSeg+1)+j,B=A+pSeg+1;
+        if(side>0)idx.push(A,B,A+1,B,B+1,A+1);else idx.push(A,A+1,B,B,A+1,B+1);
+      }
+      const patchGeo=new THREE.BufferGeometry();
+      patchGeo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+      patchGeo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+      patchGeo.setIndex(idx);patchGeo.computeVertexNormals();
+      const patch=new THREE.Mesh(patchGeo,
+        decalMat(window.RMLivery.canvas(acId,lvId,side,'fuselage')));
+      patch.renderOrder=3;g.add(patch);
+      /* 尾翼平面 */
+      const f=geo.fin;
+      const fin=new THREE.Mesh(
+        new THREE.PlaneGeometry(f.z1-f.z0,f.y1-f.y0),
+        decalMat(window.RMLivery.canvas(acId,lvId,side,'fin')));
+      fin.position.set(side*(f.x+.02),(f.y0+f.y1)/2,(f.z0+f.z1)/2);
+      fin.rotation.y=side>0?Math.PI/2:-Math.PI/2;
+      fin.renderOrder=3;g.add(fin);
+    });
+    window.RMLivery.extras(acId,lvId).forEach(ex=>{
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(ex.w,ex.h),decalMat(ex.canvas));
+      m.position.set(ex.x,ex.y,ex.z);
+      m.rotation.y=ex.side>0?Math.PI/2:-Math.PI/2;
+      m.renderOrder=3;g.add(m);
+    });
+    return g;
+  }
+  function frameCamera(acId){
+    const geo=window.RMLivery.geo(acId);
+    const len=geo.zNose-geo.zTail;
+    const target=new THREE.Vector3(0,geo.cy+len*.035,(geo.zNose+geo.zTail)/2);
+    const aspect=Math.max(.6,stage.clientWidth/Math.max(1,stage.clientHeight));
+    const dist=len*1.16/Math.min(1.62,Math.max(.62,aspect*.62));
+    const az=.72,el=.24;
+    cam.position.set(
+      target.x+Math.sin(az)*Math.cos(el)*dist,
+      target.y+Math.sin(el)*dist,
+      target.z+Math.cos(az)*Math.cos(el)*dist);
+    controls.target.copy(target);
+    controls.minDistance=len*.55;controls.maxDistance=len*3.2;
+    controls.update();
+    buildApron(len);
+  }
+  function disposeGroup(g){
+    g.traverse(o=>{
+      if(o.isMesh&&o.material){
+        const mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(m=>{if(m.map)m.map.dispose();m.dispose&&m.dispose();});
+      }
+    });
+  }
+  function show(acId,lvId){
+    const key=acId+'/'+lvId;
+    label.textContent='';
+    if(key===currentKey&&currentGroup)return;
+    const mySeq=++seq;
+    loading.style.display='flex';
+    loadModel(acId).then(base=>{
+      if(mySeq!==seq)return;
+      const group=new THREE.Group();
+      const model=base.clone(true);
+      recolor(model,window.RMLivery.colors(acId,lvId));
+      group.add(model);
+      group.add(buildDecals(acId,lvId));
+      if(currentGroup){scene.remove(currentGroup);disposeGroup(currentGroup);}
+      currentGroup=group;currentKey=key;
+      scene.add(group);
+      frameCamera(acId);
+      loading.style.display='none';
+      const st=window.RMLivery.state();
+      label.textContent=st.aircraftName+' · '+st.liveryName+'塗裝';
+      if(running)renderer.render(scene,cam);
+    }).catch(err=>{
+      if(mySeq!==seq)return;
+      console.error('livery preview model fail',err);
+      failed=true;
+      wrap.classList.add('previewHidden'); /* 載入失敗降級隱藏，不擋開始飛行 */
+    });
+  }
+  function resize(){
+    const w=stage.clientWidth,h=stage.clientHeight;
+    if(w<10||h<10)return;
+    renderer.setSize(w,h);
+    cam.aspect=w/h;cam.updateProjectionMatrix();
+  }
+  function loop(){
+    if(!running)return;
+    rafId=requestAnimationFrame(loop);
+    controls.update();
+    renderer.render(scene,cam);
+    frames++;
+  }
+  function setRunning(on){
+    if(on&&!running){running=true;resize();loop();}
+    else if(!on&&running){running=false;cancelAnimationFrame(rafId);}
+  }
+  function sync(){
+    if(failed)return;
+    const st=window.RMLivery.state();
+    let slot=null;
+    if(st.pickerOpen)
+      slot=document.querySelector('#aircraftGrid .aircraftCard.expanded .cardPreviewSlot');
+    else if(st.setupVisible&&!st.started)
+      slot=document.querySelector('#setupAircraft .aircraftCard.expanded .cardPreviewSlot');
+    if(!slot){setRunning(false);return;}
+    if(wrap.parentElement!==slot)slot.appendChild(wrap);
+    wrap.classList.remove('previewHidden');
+    resize();
+    show(st.aircraft,st.livery);
+    setRunning(true);
+  }
+  window.__liveryPreviewSync=sync;
+  window.__liveryPreviewState=()=>({
+    running,frames,key:currentKey,failed,
+    autoRotate:controls.autoRotate,
+    slot:wrap.closest('#aircraftGrid')?'picker':
+      (wrap.closest('#setupAircraft')?'setup':'none')
+  });
+  new ResizeObserver(()=>{resize();}).observe(stage);
+  sync();
+}
 </script>
 </body>
 </html>
